@@ -24,15 +24,15 @@
         class="brandbar__img brandbar__img--left"
         src="{{ url_for('static', filename='img/logo-left.png') }}"
         alt=""
-        width="204"
-        height="228"
+        width="448"
+        height="448"
       />
       <img
         class="brandbar__img brandbar__img--right"
         src="{{ url_for('static', filename='img/logo-right.png') }}"
         alt=""
-        width="314"
-        height="150"
+        width="727"
+        height="316"
       />
     </div>
 
@@ -136,15 +136,15 @@
               class="logo__img logo__img--left"
               src="{{ url_for('static', filename='img/logo-left.png') }}"
               alt=""
-              width="204"
-              height="228"
+              width="448"
+              height="448"
             />
             <img
               class="logo__img logo__img--right"
               src="{{ url_for('static', filename='img/logo-right.png') }}"
               alt=""
-              width="314"
-              height="150"
+              width="727"
+              height="316"
             />
           </div>
           <i class="lucide lucide-database brand-icon" id="brand-icon" hidden></i>
@@ -559,19 +559,41 @@
                     <i class="lucide lucide-x"></i>
                   </button>
                 </label>
-                <!-- The type chips of the software view, in a titled row like
-                     its filters and in the alphabet their labels spell; they
-                     narrow the search, never the picture. -->
-                <div class="gfilter__row" data-mode="sw">
-                  <span class="gfilter__title">Types</span>
-                  <div class="gsearch__chips gfilter__chips" aria-label="Filter by type">
-                    <button type="button" class="gsearch__chip" data-type="csu" aria-pressed="false">CSU</button>
-                    <button type="button" class="gsearch__chip" data-type="hierarchy" aria-pressed="false">Hierarchy</button>
-                    <button type="button" class="gsearch__chip" data-type="lib" aria-pressed="false">Library</button>
-                    <button type="button" class="gsearch__chip" data-type="message" aria-pressed="false">Message</button>
-                    <button type="button" class="gsearch__chip" data-type="node" aria-pressed="false">Node</button>
-                    <button type="button" class="gsearch__chip" data-type="relation" aria-pressed="false">Relation</button>
-                    <button type="button" class="gsearch__chip" data-type="topic" aria-pressed="false">Topic</button>
+                <!-- The software view's search filters, in titled rows like the
+                     hardware view's: the hierarchy levels top down, the
+                     entities a CSU relates to in the alphabet their labels
+                     spell, and the relation cards in the order a CSU lists
+                     them. They narrow the search, never the picture. -->
+                <div class="gfilter" data-mode="sw">
+                  <div class="gfilter__row">
+                    <span class="gfilter__title">Hierarchy</span>
+                    <div class="gsearch__chips gfilter__chips" aria-label="Filter by hierarchy level">
+                      <button type="button" class="gsearch__chip" data-type="csms" aria-pressed="false">CSMS</button>
+                      <button type="button" class="gsearch__chip" data-type="css" aria-pressed="false">CSS</button>
+                      <button type="button" class="gsearch__chip" data-type="csci" aria-pressed="false">CSCI</button>
+                      <button type="button" class="gsearch__chip" data-type="csc" aria-pressed="false">CSC</button>
+                      <button type="button" class="gsearch__chip" data-type="csu" aria-pressed="false">CSU</button>
+                    </div>
+                  </div>
+                  <div class="gfilter__row">
+                    <span class="gfilter__title">Entities</span>
+                    <div class="gsearch__chips gfilter__chips" aria-label="Filter by entity">
+                      <button type="button" class="gsearch__chip" data-type="lib" aria-pressed="false">Library</button>
+                      <button type="button" class="gsearch__chip" data-type="message" aria-pressed="false">Message</button>
+                      <button type="button" class="gsearch__chip" data-type="node" aria-pressed="false">Node</button>
+                      <button type="button" class="gsearch__chip" data-type="topic" aria-pressed="false">Topic</button>
+                    </div>
+                  </div>
+                  <div class="gfilter__row">
+                    <span class="gfilter__title">Relations</span>
+                    <div class="gsearch__chips gfilter__chips" aria-label="Filter by relation">
+                      <button type="button" class="gsearch__chip" data-type="runs_on" aria-pressed="false">Runs on</button>
+                      <button type="button" class="gsearch__chip" data-type="publishes_to" aria-pressed="false">Pub to</button>
+                      <button type="button" class="gsearch__chip" data-type="subscribes_to" aria-pressed="false">Sub to</button>
+                      <button type="button" class="gsearch__chip" data-type="sends" aria-pressed="false">Sends</button>
+                      <button type="button" class="gsearch__chip" data-type="receives" aria-pressed="false">Receives</button>
+                      <button type="button" class="gsearch__chip" data-type="uses" aria-pressed="false">Uses</button>
+                    </div>
                   </div>
                 </div>
                 <!-- The hardware view's filters: a chip per network and per
@@ -580,7 +602,7 @@
                 <div class="gfilter" data-mode="hw" hidden>
                   <div class="gfilter__row" hidden>
                     <span class="gfilter__title">Networks</span>
-                    <div class="gfilter__chips" data-filter="networks" aria-label="Show networks"></div>
+                    <div class="gfilter__chips" data-filter="networks" aria-label="Networks: light one, or hide it with its eye"></div>
                   </div>
                   <div class="gfilter__row" hidden>
                     <span class="gfilter__title">Groups</span>
@@ -592,8 +614,102 @@
               </div>
             </div>
 
+            <!-- The 3D ship's controls, over the picture and built from the
+                 model screen's parts (.mpanel, .mpanel__bar, .mrow): the
+                 explorer in the top right corner, where the search panel
+                 sits in the other views (search, and the networks and
+                 compartments to light, fly to or hide), and the dock at the foot,
+                 centred between them. The ship is framed in the gap the
+                 panels leave (app.js reportInsets). -->
+            <div class="ui3d" id="graph-side" hidden>
+              <aside class="panel3d panel3d--right explorer3d mpanel mpanel--glass" id="ship-search" aria-label="Hardware explorer">
+                <div class="mpanel__blur"></div>
+                <div class="mpanel__corners"></div>
+                <div class="mpanel__bar">
+                  <i class="lucide lucide-ship"></i>Hardware
+                  <span class="mpanel__count" id="ship-total"></span>
+                  <button type="button" class="linkbtn panel3d__fold" id="ship-explorer-toggle" aria-expanded="true" aria-controls="ship-explorer-body" title="Fold the explorer">
+                    <i class="lucide lucide-chevron-down"></i>
+                  </button>
+                </div>
+                <div class="explorer3d__body" id="ship-explorer-body">
+                  <label class="units__search explorer3d__search">
+                    <i class="lucide lucide-search"></i>
+                    <input
+                      type="text"
+                      id="ship-search-input"
+                      placeholder="SEARCH HARDWARE"
+                      aria-label="Search the ship's hardware"
+                      aria-controls="ship-search-results"
+                      autocomplete="off"
+                      autocapitalize="none"
+                      spellcheck="false"
+                    />
+                    <span class="units__count" id="ship-search-count" role="status" hidden></span>
+                    <button type="button" class="linkbtn" id="ship-search-clear" aria-label="Clear" title="Clear" hidden>
+                      <i class="lucide lucide-x"></i>
+                    </button>
+                  </label>
+                  <div class="mpanel__body explorer3d__scroll">
+                    <section class="explorer3d__section" data-section="networks" hidden>
+                      <button type="button" class="mpanel__bar explorer3d__bar" data-section-toggle="networks" aria-expanded="true">
+                        <i class="lucide lucide-network"></i>Networks
+                        <span class="mpanel__count" id="ship-network-count"></span>
+                        <i class="lucide lucide-chevron-down explorer3d__chevron"></i>
+                      </button>
+                      <div class="explorer3d__rows" id="ship-filter-networks" aria-label="Networks: light one, or hide it with its eye"></div>
+                    </section>
+                    <section class="explorer3d__section" data-section="groups" hidden>
+                      <button type="button" class="mpanel__bar explorer3d__bar" data-section-toggle="groups" aria-expanded="true">
+                        <i class="lucide lucide-boxes"></i>Compartments
+                        <span class="mpanel__count" id="ship-group-count"></span>
+                        <i class="lucide lucide-chevron-down explorer3d__chevron"></i>
+                      </button>
+                      <div class="explorer3d__rows" id="ship-filter-groups" aria-label="Compartments: fly to one, or hide it with its eye"></div>
+                    </section>
+                    <div class="gsearch__results explorer3d__results" id="ship-search-results" role="listbox" hidden></div>
+                  </div>
+                </div>
+              </aside>
+
+              <div class="dock3d" id="ship-dock">
+                <p class="hint dock3d__hint" id="graph-hwhint" hidden>Point at equipment for its details; click to mark it; double-click to fly to it.</p>
+                <div class="dock3d__tools">
+                  <span class="modeswitch" role="group" aria-label="Camera view" id="ship-views">
+                    <button type="button" class="modeswitch__option" data-view="hero" title="Back to the opening view">Hero</button>
+                    <button type="button" class="modeswitch__option" data-view="top" title="Look down on the ship, bow to the right">Top</button>
+                    <button type="button" class="modeswitch__option" data-view="side" title="See the ship from starboard, bow to the right">Side</button>
+                    <button type="button" class="modeswitch__option" data-view="bow" title="Look along the ship from ahead">Bow</button>
+                    <button type="button" class="modeswitch__option" data-view="stern" title="Look along the ship from astern">Stern</button>
+                    <button type="button" class="modeswitch__option" data-view="hardware" title="Frame the hardware inside the hull">Hardware</button>
+                  </span>
+                  <span id="ship-hull"></span>
+                  <div class="scene3d">
+                    <span class="modeswitch">
+                      <button
+                        type="button"
+                        class="modeswitch__option scene3d__toggle"
+                        id="ship-scene-toggle"
+                        aria-expanded="false"
+                        aria-controls="graph-weather"
+                      >Scene <span class="scene3d__summary" id="ship-scene-summary"></span><i class="lucide lucide-chevron-down"></i></button>
+                    </span>
+                    <div class="scene3d__menu mpanel mpanel--glass" id="graph-weather" role="group" aria-label="Scene" hidden></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div class="graph__stage" id="graph-stage">
               <div class="graph__canvas" id="graph-canvas"></div>
+              <!-- The hardware view's 3D picture: the ship model, drawn by
+                   static/ship.js when the 2D | 3D switch is on 3D. -->
+              <div
+                class="graph__canvas graph__canvas--3d"
+                id="graph-3d"
+                data-src="{{ url_for('static', filename='models/frigate.glb') }}"
+                hidden
+              ></div>
               <div class="empty" id="graph-loading" hidden>
                 <p class="boot" role="status" aria-label="Drawing the core system model"><span></span><span></span><span></span></p>
               </div>
@@ -707,5 +823,14 @@
     <script src="{{ url_for('static', filename='vendor/g6.min.js') }}"></script>
     <script src="{{ url_for('static', filename='graph.js') }}"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "{{ url_for('static', filename='vendor/three/three.module.min.js') }}",
+          "three/addons/": "{{ url_for('static', filename='vendor/three/addons/') }}"
+        }
+      }
+    </script>
+    <script type="module" src="{{ url_for('static', filename='ship.js') }}"></script>
   </body>
 </html>

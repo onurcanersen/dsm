@@ -21,6 +21,10 @@ setup(
             "static/fonts/*",
             "static/img/*",
             "static/vendor/*",
+            "static/vendor/three/*",
+            "static/vendor/three/addons/*/*",
+            "static/vendor/three/textures/*",
+            "static/models/*",
         ]
     },
     include_package_data=True,

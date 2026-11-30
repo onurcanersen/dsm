@@ -382,12 +382,16 @@ html::-webkit-scrollbar-corner,
 /* The product lockup, pinned to the top-left corner while signed in. */
 .brandbar {
   left: 2.4rem;
-  gap: .5rem;
+  gap: .6rem;
 }
 
-.brandbar__img {
+/* The wordmark image is 0.71 of the emblem's height; keeping that
+   ratio keeps the two drawn at one scale. */
+.brandbar__img,
+.logo__img {
   display: block;
   width: auto;
+  filter: drop-shadow(0 0 8px rgba(34, 230, 245, 0.35));
 }
 
 .brandbar__img--left {
@@ -395,7 +399,7 @@ html::-webkit-scrollbar-corner,
 }
 
 .brandbar__img--right {
-  height: 3rem;
+  height: calc(3.8rem * 0.71);
 }
 
 .linkbtn {
@@ -756,22 +760,16 @@ html::-webkit-scrollbar-corner,
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: .6rem;
+  gap: 1rem;
   margin: var(--gap-mark) auto 0;
 }
 
-.logo__img {
-  display: block;
-  width: auto;
-}
-
 .logo__img--left {
-  height: 10.4rem;
+  height: 8.4rem;
 }
 
 .logo__img--right {
-  width: 11.8rem;
-  height: auto;
+  height: calc(8.4rem * 0.71);
 }
 
 /* Glyph for a card about one thing rather than the product. */
@@ -2543,9 +2541,11 @@ body.body--graph::before {
    the one on show lit. */
 .title__row {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.6rem;
+  gap: 1rem 1.6rem;
 }
+
 
 .modeswitch {
   display: inline-flex;
@@ -2588,6 +2588,17 @@ body.body--graph::before {
   cursor: default;
 }
 
+/* A segment the weather rules out (the sea under fog or a storm): dimmed,
+   and no hover. */
+.modeswitch__option:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+
+.modeswitch__option:disabled:hover {
+  color: var(--muted);
+}
+
 /* The search panel (req 43) in the stage's top right corner: the model
    deck's panel (.mpanel: rim, radius, brackets, frosted fill) without a
    bar, the field being its head; in its body the type chips and the
@@ -2617,9 +2628,16 @@ body.body--graph::before {
    title, the context line and the search panel step down with it. */
 @media (max-width: 800px) {
   .shell--graph .title,
-  .gsearch {
+  .gsearch,
+  .panel3d--right {
     top: 14.2rem;
   }
+
+  .ui3d {
+    --right-top: 14.2rem;
+  }
+
+
 
   .shell--graph .context {
     top: calc(14.2rem + 2.6rem + var(--gap-lead));
@@ -2714,10 +2732,11 @@ body.body--graph::before {
 }
 
 .gfilter__title {
-  font-size: var(--fs-chip);
-  letter-spacing: var(--ls-tight);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: var(--ls-label);
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--cyan);
 }
 
 .gfilter__chips {
@@ -2738,9 +2757,9 @@ body.body--graph::before {
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   background-color: transparent;
-  color: var(--muted);
+  color: var(--ink);
   font: inherit;
-  font-size: var(--fs-chip);
+  font-size: var(--fs-detail);
   letter-spacing: var(--ls-tight);
   text-transform: uppercase;
   cursor: pointer;
@@ -2788,11 +2807,16 @@ body.body--graph::before {
 .gfilter__tally {
   font-style: normal;
   font-variant-numeric: tabular-nums;
-  opacity: .55;
+  opacity: .7;
 }
 
 .gsearch__chip[aria-pressed="true"] .gfilter__tally {
-  opacity: .8;
+  opacity: .9;
+}
+
+/* A row title's tally: the sum of its chips', set off like a chip's. */
+.gfilter__title .gfilter__tally {
+  margin-left: .5rem;
 }
 
 /* The match count under the chips. */
@@ -2972,10 +2996,9 @@ body.body--graph::before {
    px and mirror graph.js's constants. */
 
 /* A network of the hardware view (a G6 HTML node): a vertical bar with the
-   glowing line down its right, in the network's own hue (--bus, set on the
-   node; cyan when none). The bar carries no name: the network's name stands
-   on its switch in the cabinet. The node is transparent, so the lines drawn
-   under it show. */
+   glowing line down its middle and its name written beside the line, both
+   in the network's own hue (--bus, set on the node; cyan when none). The
+   node is transparent, so the lines drawn under it show. */
 .bus {
   --bus: var(--cyan);
   position: relative;
@@ -2984,11 +3007,12 @@ body.body--graph::before {
   color: #ffffff;
   font-family: Barlow, sans-serif;
   user-select: none;
-  /* Only the line takes the pointer (its name sits on its switch). */
+  /* Only the line and its tag take the pointer. */
   pointer-events: none;
 }
 
-.bus__line {
+.bus__line,
+.bus__tag {
   pointer-events: auto;
 }
 
@@ -3001,6 +3025,40 @@ body.body--graph::before {
   bottom: 0;
   left: calc(50% - 5px);
   width: 10px;
+}
+
+/* The name beside the line: plain text in the network's hue, read top to
+   bottom just left of the line, with no pill; its top is set inline and
+   slides with the view (see stickLabels in graph.js). A shadow in the
+   page's ink keeps it legible where a tap crosses under it. Its width
+   stays under the gap to the next bar (BUS_PITCH). */
+.bus__tag {
+  position: absolute;
+  top: 0;
+  right: calc(50% + 4px);
+  writing-mode: vertical-rl;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 12px;
+  color: var(--bus);
+  white-space: nowrap;
+  text-transform: uppercase;
+  text-shadow: 0 0 3px #06141b, 0 0 6px #06141b;
+  transition: color var(--t);
+}
+
+/* A network nothing joins: the name dimmed, like its dashed line. */
+.bus--empty .bus__tag {
+  opacity: 0.6;
+}
+
+.bus--active .bus__tag {
+  color: #ffffff;
+}
+
+.bus--highlight .bus__tag {
+  color: var(--mark);
 }
 
 /* A server cabinet of the hardware view (its own HTML node, drawn under
@@ -3112,6 +3170,9 @@ body.body--graph::before {
   border: 1px solid rgba(34, 230, 245, 0.55);
   border-radius: 6px;
   box-shadow: none;
+  /* No fade: a switch's hover lights every unit on its network at once,
+     and hundreds of glows easing in repaint on every frame of the fade. */
+  transition: none;
 }
 
 .box.box--unit .box__head {
@@ -3538,4 +3599,397 @@ body.body--graph::before {
 .picker__control:focus-within,
 .units:focus-within {
   border-color: var(--cyan);
+}
+
+/* The hardware view's 3D picture (static/ship.js): the ship model over
+   the stage's own floor, in the 2D picture's frame. While it is on show
+   the 2D canvas and its search panel step aside. */
+.graph__canvas--3d {
+  overflow: hidden;
+  cursor: grab;
+}
+
+.graph__canvas--3d:active {
+  cursor: grabbing;
+}
+
+.graph__canvas--3d[hidden],
+#view-graph[data-hwview="3d"] #graph-canvas,
+#view-graph[data-hwview="3d"] #graph-search {
+  display: none !important;
+}
+
+.graph__canvas--3d > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ------------------------------------------------ 3D ship controls */
+
+/* The 3D ship's controls (index.html .ui3d), in the model screen's parts:
+   the explorer in the top right corner (where the other views' search panel
+   sits) and the dock at the foot, centred on the screen clear of it
+   (app.js reportInsets sets the insets). What is picked has no card: its
+   details are its hover card on the ship. Clicks fall through to the ship
+   everywhere but on the panels. */
+.ui3d {
+  --right-top: 8.8rem;
+  --inset-left: 0px;
+  --inset-right: 0px;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  color: #ffffff;
+  font-family: Barlow, sans-serif;
+}
+
+.ui3d[hidden] {
+  display: none;
+}
+
+.panel3d {
+  position: absolute;
+  width: 26rem;
+  pointer-events: auto;
+}
+
+.panel3d[hidden] {
+  display: none;
+}
+
+.panel3d--right {
+  top: var(--right-top);
+  right: 2.4rem;
+  max-height: calc(100vh - var(--right-top) - 1.6rem);
+}
+
+/* Over the ship, not the page's floor: the panels' frosted fill is a dark
+   glass of its own rather than the copy of the floor image. */
+body .mpanel--glass .mpanel__blur::before {
+  background: rgba(3, 18, 28, 0.82);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.panel3d .mpanel__bar .linkbtn {
+  margin-right: -.4rem;
+  font-size: var(--icon-sm);
+}
+
+/* The explorer: its bar, the search in the units screen's filter bar, then
+   the sections, each a bar that folds its rows. Only the sections scroll;
+   while a query is typed its results take their place. */
+.explorer3d__body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.explorer3d[data-folded="true"] .explorer3d__body {
+  display: none;
+}
+
+/* A folded explorer is its bar alone, too short for the frame's brackets. */
+.explorer3d[data-folded="true"]::before,
+.explorer3d[data-folded="true"]::after,
+.explorer3d[data-folded="true"] .mpanel__corners {
+  display: none;
+}
+
+.panel3d__fold .lucide,
+.explorer3d__chevron {
+  transition: transform var(--t);
+}
+
+.explorer3d[data-folded="true"] .panel3d__fold .lucide,
+.explorer3d__section[data-open="false"] .explorer3d__chevron {
+  transform: rotate(-90deg);
+}
+
+.explorer3d__search {
+  flex: none;
+}
+
+.explorer3d__search .linkbtn {
+  font-size: var(--icon-sm);
+}
+
+.explorer3d__section[hidden],
+.explorer3d[data-searching="true"] .explorer3d__section,
+.explorer3d__section[data-open="false"] .explorer3d__rows {
+  display: none;
+}
+
+/* A section's bar is a button: the panel bar's look, held at the top of
+   the scroll while its rows pass under it. */
+.explorer3d .explorer3d__bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background-color: rgba(4, 22, 31, 0.94);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t);
+}
+
+.explorer3d .explorer3d__bar:hover {
+  background-color: rgba(10, 40, 52, 0.96);
+}
+
+.explorer3d__chevron {
+  margin-left: .2rem;
+}
+
+.explorer3d__results {
+  flex: none;
+  margin: 0;
+  overflow: visible;
+}
+
+/* A row of the explorer (.mrow): the row lights its network or flies to its
+   compartment, the eye at its end hides it. A lit network's row takes its
+   hue; a hidden one fades. */
+.shiprow {
+  --bus: var(--cyan);
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  transition: background-color var(--t), box-shadow var(--t);
+}
+
+.shiprow:hover {
+  background-color: var(--tint-cyan);
+}
+
+.shiprow__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  margin: 0;
+  padding: .7rem 1.2rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The eye takes the count's place while the row is pointed at or focused,
+   and stays (shut) on a hidden row, so a name keeps the row's width. */
+.shiprow__eye {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 1.1rem 0 .6rem;
+  font-size: var(--icon-sm);
+  opacity: 0;
+}
+
+.shiprow:hover .shiprow__eye,
+.shiprow:focus-within .shiprow__eye,
+.shiprow[data-off="true"] .shiprow__eye {
+  opacity: .7;
+}
+
+.shiprow .shiprow__eye:hover,
+.shiprow .shiprow__eye:focus-visible {
+  opacity: 1;
+}
+
+.shiprow:hover .mrow__value,
+.shiprow:focus-within .mrow__value,
+.shiprow[data-off="true"] .mrow__value {
+  visibility: hidden;
+}
+
+/* Without a pointer to hover with, the eye stays beside the count. */
+@media (hover: none) {
+  .shiprow__eye {
+    position: static;
+    padding: .7rem 1rem .7rem .2rem;
+    opacity: .7;
+  }
+
+  .shiprow:focus-within .mrow__value {
+    visibility: visible;
+  }
+}
+
+.shiprow:has([aria-pressed="true"]) {
+  background-color: color-mix(in srgb, var(--bus) 16%, transparent);
+  box-shadow: inset 2px 0 0 var(--bus);
+}
+
+.shiprow:has([aria-pressed="true"]) .mrow__name {
+  color: var(--bus);
+}
+
+.shiprow[data-off="true"] .shiprow__main {
+  opacity: .4;
+}
+
+.shiprow__main:focus-visible,
+.explorer3d__bar:focus-visible {
+  outline: 1px solid var(--cyan);
+  outline-offset: -1px;
+}
+
+/* The dock: the hint, then the camera's views, the hull switch and
+   the Scene menu, centred on the screen and clear of the explorer. */
+.dock3d {
+  position: absolute;
+  right: calc(max(var(--inset-left), var(--inset-right)) + 1.6rem);
+  bottom: 1.6rem;
+  left: calc(max(var(--inset-left), var(--inset-right)) + 1.6rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .8rem;
+  pointer-events: none;
+  transition: left var(--t), right var(--t);
+}
+
+.dock3d > * {
+  pointer-events: auto;
+}
+
+.dock3d__hint {
+  text-shadow: var(--ink-shadow);
+}
+
+.dock3d__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .8rem;
+}
+
+/* A camera view is an action, not a state: no segment stays lit. */
+#ship-views .modeswitch__option:disabled {
+  opacity: .35;
+}
+
+/* The Scene menu: a button naming the time, weather and sea on show, and a
+   panel above it with a row per setting. */
+.scene3d {
+  position: relative;
+}
+
+.scene3d__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+}
+
+.scene3d__toggle[aria-expanded="true"] {
+  color: var(--cyan);
+  background-color: var(--tint-cyan-strong);
+}
+
+.scene3d__summary {
+  color: var(--muted);
+  text-transform: none;
+}
+
+.scene3d__menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 1.6rem);
+  width: max-content;
+}
+
+.scene3d__menu[hidden] {
+  display: none;
+}
+
+/* A small popover: the panel's rim and fill without the frame's brackets. */
+.scene3d__menu::before,
+.scene3d__menu::after {
+  display: none;
+}
+
+.scene3d__menu .mrow__head {
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.scene3d__menu .mrow__name {
+  flex: none;
+  color: var(--muted);
+}
+
+/* The compartments' names over the ship, set as the panels' bars are: a
+   tag per compartment with its node count, placed by ship.js (labelStep);
+   lit with the pick, dimmed off it. A click flies to the compartment. */
+.ship__labels {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ship__labels[hidden],
+.ship__label[hidden] {
+  display: none;
+}
+
+.ship__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .3rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background-color: rgba(3, 18, 28, 0.78);
+  color: var(--cyan);
+  font-family: Orbitron, Barlow, sans-serif;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: var(--ls-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity var(--t), border-color var(--t), color var(--t);
+  will-change: transform;
+}
+
+.ship__label:hover {
+  border-color: var(--cyan-dim);
+  color: #ffffff;
+}
+
+.ship__label-count {
+  font-family: Barlow, sans-serif;
+  font-weight: 400;
+  letter-spacing: var(--ls-text);
+  color: var(--muted);
+}
+
+.ship__label--lit {
+  border-color: var(--mark-dim);
+  color: var(--mark);
+}
+
+.ship__label--dim {
+  opacity: .4;
 }

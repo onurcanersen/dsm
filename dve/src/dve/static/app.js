@@ -82,6 +82,32 @@
 
   // The graph stage's two pictures and the words the title shows for them.
   var GRAPH_TITLES = { sw: "Software", hw: "Hardware" };
+  var HW_VIEW_TITLES = { "2d": "2D", "3d": "3D" };
+  // The 3D ship's weather: a time of day, one weather and one sea state,
+  // so only weather that can really happen is offered. Each weather and sea
+  // adds its conditions for ship.js (see setWeather there). Fog lifts in
+  // any wind, so it holds the sea calm; a storm always whips it rough.
+  var TIME_TITLES = { day: "Day", night: "Night" };
+  var WEATHER_TITLES = { clear: "Clear", cloudy: "Cloudy", fog: "Fog", rain: "Rain", snow: "Snow", storm: "Storm" };
+  var WEATHERS = {
+    clear: { conditions: [], sea: null },
+    cloudy: { conditions: ["clouds"], sea: null },
+    fog: { conditions: ["fog"], sea: "calm", why: "Fog lifts in any wind: the sea stays calm" },
+    rain: { conditions: ["clouds", "rain"], sea: null },
+    snow: { conditions: ["clouds", "snow"], sea: null },
+    storm: { conditions: ["clouds", "rain", "lightning"], sea: "rough", why: "A storm brings a rough sea" }
+  };
+  var SEA_TITLES = { calm: "Calm", choppy: "Choppy", rough: "Rough" };
+  // The 3D ship's hull: seen through, showing the hardware inside, or as built.
+  var HULL_TITLES = { xray: "X-ray", ship: "Ship" };
+  var SEAS = { calm: [], choppy: ["wind"], rough: ["wind", "rough"] };
+  // The single weather of earlier versions, as time, weather and sea.
+  var OLD_WEATHERS = {
+    day: { time: "day", weather: "clear", sea: "calm" },
+    night: { time: "night", weather: "clear", sea: "calm" },
+    rain: { time: "day", weather: "rain", sea: "calm" },
+    storm: { time: "day", weather: "storm", sea: "rough" }
+  };
 
   var PRODUCT_TITLE = "Digital System Model";
 
@@ -115,6 +141,22 @@
     ui: null,
     // The graph stage's picture: "sw" the hierarchy tree, "hw" the networks and nodes.
     graphMode: "sw",
+    // The hardware picture's form: "2d" the G6 drawing, "3d" the ship model.
+    hwView: "2d",
+    // The 3D ship's hull: "xray" shows the hardware inside, "ship" the hull alone.
+    hull: "xray",
+    // The node picked on the 3D ship, and the network lit there.
+    hwPicked: null,
+    hwNetwork: null,
+    // The 3D ship's panels: the explorer's sections open (by key), and the
+    // explorer itself open.
+    shipSections: { networks: true, groups: true },
+    shipExplorer: true,
+    // The 3D ship's weather: "day" or "night", a WEATHERS key and a SEAS
+    // key (the one picked; a weather may hold the sea to another).
+    timeOfDay: "day",
+    weather: "clear",
+    sea: "calm",
     // The run being tracked: {task_id, project_id, platform_id, version_id, candidates}.
     activeTask: null,
     // The last run that ended for this selection, {task_id, project_id, platform_id,
@@ -226,6 +268,9 @@
     VIEWS.forEach(function (view) {
       $("view-" + view).hidden = view !== name;
     });
+    if (name !== "graph" && window.DsmShip) {
+      DsmShip.hide();
+    }
     if (name === "graph") {
       renderGraphTitle();
     } else {
@@ -379,6 +424,31 @@
     runResultUnseen = !!state.lastRun && !state.lastRun.seen;
     state.ui = { view: saved.view || null, model_file: saved.model_file || null };
     state.graphMode = saved.graph_mode === "hw" ? "hw" : "sw";
+    state.hwView = saved.hw_view === "3d" ? "3d" : "2d";
+    state.hull = saved.hull === "ship" ? "ship" : "xray";
+    var sections = saved.ship_sections || {};
+    state.shipSections = { networks: sections.networks !== false, groups: sections.groups !== false };
+    state.shipExplorer = saved.ship_explorer !== false;
+    var old = OLD_WEATHERS[saved.weather];
+    var time = saved.time_of_day || (old && old.time);
+    state.timeOfDay = TIME_TITLES[time] ? time : "day";
+    // Saves from the free toggles held a list of conditions: read the
+    // weather they come nearest to.
+    var listed = Array.isArray(saved.conditions) ? saved.conditions : null;
+    var has = function (name) {
+      return listed.indexOf(name) >= 0;
+    };
+    var weather = saved.weather_kind;
+    var sea = saved.sea_state;
+    if (!WEATHERS[weather] && listed) {
+      weather = has("lightning") ? "storm" : has("snow") ? "snow" : has("rain") ? "rain" : has("fog") ? "fog" : has("clouds") ? "cloudy" : "clear";
+      sea = has("rough") ? "rough" : has("wind") ? "choppy" : "calm";
+    } else if (!WEATHERS[weather] && old) {
+      weather = old.weather;
+      sea = old.sea;
+    }
+    state.weather = WEATHERS[weather] ? weather : "clear";
+    state.sea = SEAS[sea] ? sea : "calm";
     // A run in flight owns the candidates it evaluates (SRS DSM-MDG req 11).
     state.candidates = candidateMap(state.activeTask ? state.activeTask.candidates : savedCandidates(saved));
   }
@@ -445,6 +515,13 @@
         view: state.view,
         model_file: state.modelFile ? state.modelFile.run_id : null,
         graph_mode: state.graphMode,
+        hw_view: state.hwView,
+        hull: state.hull,
+        time_of_day: state.timeOfDay,
+        weather_kind: state.weather,
+        sea_state: state.sea,
+        ship_sections: state.shipSections,
+        ship_explorer: state.shipExplorer,
         candidates: candidateList()
       })
     );
@@ -2158,6 +2235,14 @@
       generated: el.graphGenerated
     });
     renderGraphMode();
+    if (shows3d()) {
+      renderShip();
+      return;
+    }
+    if (window.DsmShip) {
+      DsmShip.hide();
+    }
+    pickHardware(null);
     if (graphModel === model && graphDrawnMode === state.graphMode) {
       // Back on the card: the canvas may have been hidden while the window changed.
       DsmHierarchyGraph.resize();
@@ -2186,10 +2271,241 @@
     }, 30);
   }
 
-  // The title and chips follow the mode.
+  // The title and chips follow the mode; the stage's pictures follow the
+  // hardware view's form (see .view[data-hwview] in the stylesheet).
   function renderGraphMode() {
     renderGraphTitle();
     el.graphSearch.setAttribute("data-mode", state.graphMode);
+    var three = shows3d();
+    el.viewGraph.setAttribute("data-hwview", three ? "3d" : "2d");
+    el.graph3d.hidden = !three;
+    el.graphSide.hidden = !three;
+    renderShipFolds();
+  }
+
+  // The panels' folds as state has them: each section, and the explorer.
+  function renderShipFolds() {
+    el.shipSearch.setAttribute("data-folded", state.shipExplorer ? "false" : "true");
+    el.shipExplorerToggle.setAttribute("aria-expanded", state.shipExplorer ? "true" : "false");
+    el.shipExplorerToggle.title = state.shipExplorer ? "Fold the explorer" : "Open the explorer";
+    Array.prototype.forEach.call(el.shipSearch.querySelectorAll("[data-section-toggle]"), function (bar) {
+      var key = bar.getAttribute("data-section-toggle");
+      var open = state.shipSections[key] !== false;
+      bar.setAttribute("aria-expanded", open ? "true" : "false");
+      bar.parentNode.setAttribute("data-open", open ? "true" : "false");
+    });
+    reportInsets();
+  }
+
+  // The overlays' inner edges, measured against the 3D picture, go to
+  // ship.js (which fits its views to clear them, the ship kept in the
+  // middle of the screen) and to the dock (centred on the screen, clear of
+  // them). Read after the layout settles.
+  var insetFrame = 0;
+
+  function reportInsets() {
+    if (insetFrame) {
+      return;
+    }
+    insetFrame = requestAnimationFrame(function () {
+      insetFrame = 0;
+      if (!shows3d() || el.graphSide.hidden) {
+        return;
+      }
+      var stage = el.graph3d.getBoundingClientRect();
+      var insets = { left: 0, right: 0, top: 0, bottom: 0 };
+      // The explorer covers the right; nothing covers the left.
+      var box = el.shipSearch.getBoundingClientRect();
+      if (box.width && box.height) {
+        insets.right = Math.max(0, stage.right - box.left);
+      }
+      // Above, the title and the context line; below, the dock.
+      var head = el.graphContext.hidden ? el.title.getBoundingClientRect() : el.graphContext.getBoundingClientRect();
+      insets.top = Math.max(0, head.bottom - stage.top);
+      var dock = el.shipDock.getBoundingClientRect();
+      if (dock.height) {
+        insets.bottom = Math.max(0, stage.bottom - dock.top);
+      }
+      el.graphSide.style.setProperty("--inset-left", insets.left + "px");
+      el.graphSide.style.setProperty("--inset-right", insets.right + "px");
+      if (window.DsmShip) {
+        DsmShip.setInsets(insets);
+      }
+    });
+  }
+
+  function setShipFold(change) {
+    change();
+    saveUserState();
+    renderShipFolds();
+  }
+
+  // The weather for ship.js.
+  function weatherSpec() {
+    return { time: state.timeOfDay, conditions: WEATHERS[state.weather].conditions.concat(SEAS[effectiveSea()]) };
+  }
+
+  // The sea on show: the one picked, unless the weather holds it to another.
+  function effectiveSea() {
+    return WEATHERS[state.weather].sea || state.sea;
+  }
+
+  function shows3d() {
+    return state.graphMode === "hw" && state.hwView === "3d";
+  }
+
+  // ship.js is a module, so it runs after this script: wait for it.
+  function whenShip() {
+    if (window.DsmShip) {
+      return Promise.resolve(window.DsmShip);
+    }
+    return new Promise(function (resolve) {
+      window.addEventListener(
+        "dsm-ship-ready",
+        function () {
+          resolve(window.DsmShip);
+        },
+        { once: true }
+      );
+    });
+  }
+
+  // The ship model, loaded on the first show and kept for the next.
+  function renderShip() {
+    el.graphLoading.hidden = false;
+    // As the 2D picture: the stage has its size only once it is shown.
+    setTimeout(function () {
+      whenShip()
+        .then(function (ship) {
+          ship.mount(el.graph3d);
+          ship.setWeather(weatherSpec());
+          ship.setHardware(hardwareSpec());
+          ship.setFilter(shipHidden());
+          ship.setXray(state.hull === "xray");
+          renderShipPanel();
+          renderShipFolds();
+          // A pick from another model goes; one still there is lit again.
+          if ((state.hwPicked && !hardwareNode(state.hwPicked)) || (state.hwNetwork && !networkOf(state.hwNetwork))) {
+            pickHardware(null);
+          } else {
+            ship.select(state.hwPicked);
+            if (state.hwNetwork) {
+              ship.highlightNetwork(state.hwNetwork);
+            }
+          }
+          return ship.show(el.graph3d.getAttribute("data-src"));
+        })
+        .then(function () {
+          el.graphLoading.hidden = true;
+          if (shows3d()) {
+            playIn(el.graph3d);
+          }
+          reportInsets();
+        })
+        .catch(function (error) {
+          el.graphLoading.hidden = true;
+          setMessage("graph", "error", error && error.message ? error.message : String(error));
+        });
+    }, 30);
+  }
+
+  // The model's hardware for the ship, from the 2D picture's index: the
+  // same networks, hues and fields. Kept per model, as the card reads it,
+  // with what the 3D filter has taken off the ship (network and group keys).
+  var hwSpec = { model: null, spec: null, hidden: { networks: {}, groups: {} } };
+
+  function hardwareSpec() {
+    var model = state.model || graphModel;
+    if (hwSpec.model !== model) {
+      hwSpec = { model: model, spec: model ? DsmHierarchyGraph.hardware(model) : null, hidden: { networks: {}, groups: {} } };
+    }
+    return hwSpec.spec;
+  }
+
+  function hardwareNode(id) {
+    var spec = hardwareSpec();
+    var found = null;
+    (spec ? spec.nodes : []).forEach(function (node) {
+      if (node.id === id) {
+        found = node;
+      }
+    });
+    return found;
+  }
+
+  // Picks a node on the ship (or none) and shows its card; from the ship's
+  // own click the ship has picked it already.
+  function pickHardware(id, fromShip) {
+    state.hwPicked = id && hardwareNode(id) ? id : null;
+    state.hwNetwork = null;
+    if (!fromShip && window.DsmShip) {
+      DsmShip.select(state.hwPicked);
+    }
+    renderShipPicks();
+  }
+
+  // Lights a network on the ship (from the explorer, or the ship's own click
+  // on a cable or a switch). Its details are its hover card there.
+  function pickNetwork(id, fromShip) {
+    state.hwPicked = null;
+    state.hwNetwork = id && networkOf(id) ? id : null;
+    if (!fromShip && window.DsmShip) {
+      DsmShip.highlightNetwork(state.hwNetwork);
+    }
+    renderShipPicks();
+  }
+
+  function networkOf(id) {
+    var spec = hardwareSpec();
+    var found = null;
+    (spec ? spec.networks : []).forEach(function (network) {
+      if (network.id === id) {
+        found = network;
+      }
+    });
+    return found;
+  }
+
+  // A network's dot in its hue (.dot).
+  function hueDot(hue) {
+    var mark = span("dot", "");
+    mark.style.backgroundColor = hue;
+    mark.style.boxShadow = "0 0 6px " + hue;
+    return mark;
+  }
+
+  // What is picked, as the page shows it: a picked node or a lit network is
+  // marked on the ship and in the explorer, with no card; its details are
+  // its hover card on the ship (ship.js hoverCard), as in the 2D picture.
+  // With nothing picked, the dock's hint says what to do while the hardware
+  // shows.
+  function renderShipPicks() {
+    var node = state.hwPicked ? hardwareNode(state.hwPicked) : null;
+    var network = !node && state.hwNetwork ? networkOf(state.hwNetwork) : null;
+    var spec = hardwareSpec();
+    pressShipChips();
+    el.graphHwhint.hidden = !!node || !!network || state.hull !== "xray" || !spec || !spec.nodes.length;
+  }
+
+  // One of the weather's switches: a segment per key of titles, `current`
+  // pressed, each segment carrying its key in `attribute`.
+  function weatherGroup(label, attribute, titles, current, describe) {
+    var group = document.createElement("span");
+    group.className = "modeswitch";
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", label);
+    Object.keys(titles).forEach(function (key) {
+      var on = key === current;
+      var option = document.createElement("button");
+      option.type = "button";
+      option.className = "modeswitch__option";
+      option.setAttribute(attribute, key);
+      option.setAttribute("aria-pressed", on ? "true" : "false");
+      option.title = on ? titles[key] + ", on show" : describe(key);
+      option.textContent = titles[key];
+      group.appendChild(option);
+    });
+    return group;
   }
 
   // The stage's title is the model deck's; a segmented switch beside it
@@ -2221,7 +2537,518 @@
       group.appendChild(option);
     });
     row.appendChild(group);
+    // Hardware alone has a second form: its 2D drawing or the 3D ship.
+    if (state.graphMode === "hw") {
+      var forms = document.createElement("span");
+      forms.className = "modeswitch";
+      forms.setAttribute("role", "group");
+      forms.setAttribute("aria-label", "Hardware view form");
+      ["2d", "3d"].forEach(function (form) {
+        var on = form === state.hwView;
+        var option = document.createElement("button");
+        option.type = "button";
+        option.className = "modeswitch__option";
+        option.setAttribute("data-hwview", form);
+        option.setAttribute("aria-pressed", on ? "true" : "false");
+        option.title = on ? HW_VIEW_TITLES[form] + " view, on show" : "Show the hardware in " + HW_VIEW_TITLES[form];
+        option.textContent = HW_VIEW_TITLES[form];
+        forms.appendChild(option);
+      });
+      row.appendChild(forms);
+    }
     el.title.appendChild(row);
+    renderWeather();
+  }
+
+  // The 3D ship's dock: the hull switch beside the camera's views, and the
+  // Scene menu, whose popover holds the time of day, the sea and the
+  // weather as titled rows; the menu's button names what is on show.
+  var sceneOpen = false;
+
+  function renderWeather() {
+    var box = el.graphWeather;
+    var on = shows3d();
+    box.textContent = "";
+    el.shipHull.textContent = "";
+    if (!on) {
+      sceneOpen = false;
+    }
+    box.hidden = !on || !sceneOpen;
+    el.shipSceneToggle.setAttribute("aria-expanded", on && sceneOpen ? "true" : "false");
+    renderShipPicks();
+    if (!on) {
+      return;
+    }
+    var sea = effectiveSea();
+    el.shipSceneSummary.textContent = [TIME_TITLES[state.timeOfDay], WEATHER_TITLES[state.weather], SEA_TITLES[sea]].join(" · ");
+    el.shipHull.appendChild(weatherGroup("Hull", "data-hull", HULL_TITLES, state.hull, function (key) {
+      return key === "xray" ? "See the hardware through the hull" : "Show the ship as built";
+    }));
+    // The hardware view frames the kit, so it waits for the x-ray.
+    var spec = hardwareSpec();
+    var framing = el.shipViews.querySelector('[data-view="hardware"]');
+    framing.disabled = state.hull !== "xray" || !spec || !spec.nodes.length;
+    framing.title = framing.disabled ? "Switch the hull to X-ray to frame the hardware" : "Frame the hardware inside the hull";
+    var held = WEATHERS[state.weather];
+    var seas = weatherGroup("Sea state", "data-sea", SEA_TITLES, sea, function (key) {
+      return "Show a " + SEA_TITLES[key].toLowerCase() + " sea";
+    });
+    // A weather that holds the sea locks the other states, saying why.
+    if (held.sea) {
+      Array.prototype.forEach.call(seas.children, function (option) {
+        option.title = held.why;
+        if (option.getAttribute("data-sea") !== sea) {
+          option.disabled = true;
+        }
+      });
+    }
+    var bar = document.createElement("div");
+    bar.className = "mpanel__bar";
+    var icon = document.createElement("i");
+    icon.className = "lucide lucide-layers";
+    bar.appendChild(icon);
+    bar.appendChild(document.createTextNode("Scene"));
+    var body = document.createElement("div");
+    body.className = "mpanel__body";
+    [
+      ["Time of day", weatherGroup("Time of day", "data-time", TIME_TITLES, state.timeOfDay, function (key) {
+        return "Show the ship by " + TIME_TITLES[key].toLowerCase();
+      })],
+      ["Sea state", seas],
+      ["Weather", weatherGroup("Weather", "data-weather", WEATHER_TITLES, state.weather, function (key) {
+        return "Show the ship in " + (key === "clear" ? "clear weather" : WEATHER_TITLES[key].toLowerCase());
+      })]
+    ].forEach(function (pair) {
+      var row = document.createElement("div");
+      row.className = "mrow";
+      var head = document.createElement("div");
+      head.className = "mrow__head";
+      head.appendChild(span("mrow__name", pair[0]));
+      head.appendChild(pair[1]);
+      row.appendChild(head);
+      body.appendChild(row);
+    });
+    var blur = document.createElement("div");
+    blur.className = "mpanel__blur";
+    box.appendChild(blur);
+    box.appendChild(bar);
+    box.appendChild(body);
+  }
+
+  function openScene(open) {
+    sceneOpen = !!open && shows3d();
+    el.graphWeather.hidden = !sceneOpen;
+    el.shipSceneToggle.setAttribute("aria-expanded", sceneOpen ? "true" : "false");
+  }
+
+  /* The 3D ship's search panel and legend. The search runs over the
+   * model's hardware as the ship has it (nodes, networks, compartments),
+   * not the 2D picture's tree, so it works without the 2D picture ever
+   * being drawn. A pick selects and flies to what it names. The filter
+   * chips take networks and compartments off the ship, all on to start
+   * with, kept per model (see hwSpec). */
+
+  var SHIP_LIMIT = 40;
+  var SHIP_KIND_ORDER = { node: 0, group: 1, network: 2 };
+  var shipRows = [];
+  var shipCursor = -1;
+  // The spec the panel's chips and index were made from.
+  var shipPanelFor = null;
+  var shipIndex = [];
+
+  function groupLabel(name) {
+    return name || "Ungrouped";
+  }
+
+  function shipHidden() {
+    var hidden = hwSpec.hidden;
+    return { networks: Object.keys(hidden.networks), groups: Object.keys(hidden.groups) };
+  }
+
+  // The panel made afresh for the model: its chips and its index.
+  function renderShipPanel() {
+    var spec = hardwareSpec();
+    el.shipSearch.hidden = !spec || !spec.nodes.length;
+    if (spec === shipPanelFor) {
+      return;
+    }
+    shipPanelFor = spec;
+    shipIndex = [];
+    shipCursor = -1;
+    el.shipSearchInput.value = "";
+    var nets = el.shipFilterNetworks;
+    var rooms = el.shipFilterGroups;
+    nets.textContent = "";
+    rooms.textContent = "";
+    if (!spec) {
+      renderShipResults();
+      return;
+    }
+    var counts = {};
+    var perNetwork = {};
+    spec.nodes.forEach(function (node) {
+      counts[node.group] = (counts[node.group] || 0) + 1;
+      node.links.forEach(function (link) {
+        perNetwork[link.network] = (perNetwork[link.network] || 0) + 1;
+      });
+      shipIndex.push({
+        kind: "node",
+        id: node.id,
+        label: node.name,
+        text: node.name.toLowerCase(),
+        path: [groupLabel(node.group)].concat(node.links.map(function (link) {
+          return link.name;
+        })).join(" · "),
+        tag: node.console ? "Console" : "Rack",
+        glyph: node.console ? "lucide-monitor" : "lucide-server"
+      });
+    });
+    spec.networks.forEach(function (network) {
+      nets.appendChild(shipChip("networks", network.id, network.name, network.hue, perNetwork[network.id] || 0));
+      shipIndex.push({
+        kind: "network",
+        id: network.id,
+        label: network.name,
+        text: network.name.toLowerCase(),
+        path: plural(perNetwork[network.id] || 0, "node"),
+        tag: "Network",
+        glyph: "lucide-network",
+        hue: network.hue
+      });
+    });
+    Object.keys(counts)
+      .sort(function (a, b) {
+        return (a === "") - (b === "") || (a < b ? -1 : a > b ? 1 : 0);
+      })
+      .forEach(function (name) {
+        rooms.appendChild(shipChip("groups", name, groupLabel(name), null, counts[name]));
+        shipIndex.push({
+          kind: "group",
+          id: name,
+          label: groupLabel(name),
+          text: groupLabel(name).toLowerCase(),
+          path: plural(counts[name], "node"),
+          tag: "Compartment",
+          glyph: "lucide-boxes"
+        });
+      });
+    nets.parentNode.hidden = !nets.childNodes.length;
+    rooms.parentNode.hidden = !rooms.childNodes.length;
+    el.shipNetworkCount.textContent = String(nets.childNodes.length);
+    el.shipGroupCount.textContent = String(rooms.childNodes.length);
+    el.shipTotal.textContent = plural(spec.nodes.length, "node");
+    pressShipChips();
+    renderShipResults();
+  }
+
+  function plural(n, word) {
+    return n + " " + word + (n === 1 ? "" : "s");
+  }
+
+  // A row of the explorer, in the model screen's hand (.mrow): a network's
+  // dot in its hue (none for a compartment), the name, the node count in
+  // cyan, then an eye. The row itself lights its network or flies to its
+  // compartment; the eye takes it off the ship or puts it back.
+  function shipChip(set, key, label, hue, count) {
+    var row = document.createElement("div");
+    row.className = "mrow shiprow";
+    row.setAttribute("data-set", set);
+    row.setAttribute("data-key", key);
+    row.setAttribute("data-label", label);
+    if (hue) {
+      row.style.setProperty("--bus", hue);
+    }
+    var main = document.createElement("button");
+    main.type = "button";
+    main.className = "mrow__head shiprow__main";
+    main.setAttribute("data-chip", "main");
+    if (hue) {
+      main.appendChild(hueDot(hue));
+    }
+    var name = span("mrow__name", label);
+    name.title = label;
+    main.appendChild(name);
+    var tally = span("mrow__value", String(count));
+    tally.title = plural(count, "node");
+    main.appendChild(tally);
+    var eye = document.createElement("button");
+    eye.type = "button";
+    eye.className = "linkbtn shiprow__eye";
+    eye.setAttribute("data-chip", "eye");
+    eye.appendChild(document.createElement("i"));
+    row.appendChild(main);
+    row.appendChild(eye);
+    return row;
+  }
+
+  // Each row as things stand: a network lit on the ship has its row
+  // pressed; an item taken off the ship has its row faded, its eye shut.
+  function pressShipChips() {
+    Array.prototype.forEach.call(el.shipSearch.querySelectorAll(".shiprow"), function (chip) {
+      var set = chip.getAttribute("data-set");
+      var key = chip.getAttribute("data-key");
+      var label = chip.getAttribute("data-label");
+      var off = !!hwSpec.hidden[set][key];
+      var main = chip.querySelector('[data-chip="main"]');
+      var eye = chip.querySelector('[data-chip="eye"]');
+      if (off) {
+        chip.setAttribute("data-off", "true");
+      } else {
+        chip.removeAttribute("data-off");
+      }
+      if (set === "networks") {
+        var lit = key === state.hwNetwork;
+        main.setAttribute("aria-pressed", lit ? "true" : "false");
+        main.title = lit ? "Stop lighting " + label : "Light " + label + " on the ship";
+      } else {
+        main.title = "Fly to " + label;
+      }
+      eye.title = (off ? "Show " : "Hide ") + label;
+      eye.setAttribute("aria-label", eye.title);
+      eye.firstChild.className = "lucide " + (off ? "lucide-eye-off" : "lucide-eye");
+    });
+  }
+
+  // Puts an item on the ship or takes it off; a pick that goes off with it
+  // is dropped.
+  function showOnShip(set, key, on) {
+    if (on) {
+      delete hwSpec.hidden[set][key];
+    } else {
+      hwSpec.hidden[set][key] = true;
+    }
+    pressShipChips();
+    var node = state.hwPicked ? hardwareNode(state.hwPicked) : null;
+    if ((node && hwSpec.hidden.groups[node.group]) || (state.hwNetwork && hwSpec.hidden.networks[state.hwNetwork])) {
+      pickHardware(null);
+    }
+    whenShip().then(function (ship) {
+      ship.setFilter(shipHidden());
+    });
+  }
+
+  function searchShip(query) {
+    var q = query.trim().toLowerCase();
+    if (!q) {
+      return { total: 0, rows: [] };
+    }
+    var hits = [];
+    shipIndex.forEach(function (entry) {
+      var at = entry.text.indexOf(q);
+      if (at !== -1) {
+        hits.push({ entry: entry, rank: at === 0 ? 0 : /[\s_\-\/.]/.test(entry.text.charAt(at - 1)) ? 1 : 2 });
+      }
+    });
+    hits.sort(function (a, b) {
+      return (
+        a.rank - b.rank ||
+        SHIP_KIND_ORDER[a.entry.kind] - SHIP_KIND_ORDER[b.entry.kind] ||
+        a.entry.label.length - b.entry.label.length ||
+        (a.entry.label < b.entry.label ? -1 : a.entry.label > b.entry.label ? 1 : 0)
+      );
+    });
+    return {
+      total: hits.length,
+      rows: hits.slice(0, SHIP_LIMIT).map(function (hit) {
+        return hit.entry;
+      })
+    };
+  }
+
+  function renderShipResults() {
+    var query = el.shipSearchInput.value;
+    el.shipSearchClear.hidden = !query;
+    var found = searchShip(query);
+    shipRows = found.rows;
+    shipCursor = Math.min(shipCursor, shipRows.length - 1);
+    var list = el.shipSearchResults;
+    list.textContent = "";
+    shipRows.forEach(function (entry, i) {
+      var row = document.createElement("div");
+      row.className = "gsearch__row" + (i === shipCursor ? " gsearch__row--active" : "");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", i === shipCursor ? "true" : "false");
+      row.setAttribute("data-index", String(i));
+      row.title = entry.label;
+      var glyph = document.createElement("i");
+      glyph.className = "gsearch__glyph lucide " + entry.glyph;
+      if (entry.hue) {
+        glyph.style.color = entry.hue;
+      }
+      var text = document.createElement("span");
+      text.className = "gsearch__text";
+      text.appendChild(span("gsearch__label", entry.label));
+      text.appendChild(span("gsearch__path", entry.path));
+      row.appendChild(glyph);
+      row.appendChild(text);
+      row.appendChild(span("gsearch__kind", entry.tag));
+      list.appendChild(row);
+    });
+    var idle = !query.trim();
+    // While a query is typed its results take the sections' place.
+    el.shipSearch.setAttribute("data-searching", idle ? "false" : "true");
+    list.hidden = idle || !shipRows.length;
+    el.shipSearchCount.hidden = idle;
+    el.shipSearchCount.textContent =
+      found.total > SHIP_LIMIT ? SHIP_LIMIT + " / " + found.total : found.total === 0 ? "None" : String(found.total);
+    el.shipSearchCount.title = found.total === 1 ? "1 match" : found.total + " matches" + (found.total > SHIP_LIMIT ? ", the first " + SHIP_LIMIT + " shown" : "");
+  }
+
+  function moveShipCursor(delta) {
+    if (!shipRows.length) {
+      return;
+    }
+    shipCursor = Math.max(0, Math.min(shipRows.length - 1, shipCursor + delta));
+    Array.prototype.forEach.call(el.shipSearchResults.children, function (row, i) {
+      row.classList.toggle("gsearch__row--active", i === shipCursor);
+      row.setAttribute("aria-selected", i === shipCursor ? "true" : "false");
+    });
+    var active = el.shipSearchResults.children[shipCursor];
+    if (active && active.scrollIntoView) {
+      active.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  // The hardware lives in the x-ray: a pick on the solid ship turns it on.
+  function ensureXray() {
+    if (state.hull === "xray") {
+      return;
+    }
+    state.hull = "xray";
+    saveUserState();
+    renderWeather();
+    whenShip().then(function (ship) {
+      ship.setXray(true);
+    });
+  }
+
+  // A result picked: brought on the ship if filtered off, then selected and
+  // flown to (a network is lit where it stands).
+  function pickShipRow(i) {
+    var entry = shipRows[i];
+    if (!entry) {
+      return;
+    }
+    shipCursor = i;
+    moveShipCursor(0);
+    ensureXray();
+    if (entry.kind === "node") {
+      var node = hardwareNode(entry.id);
+      if (hwSpec.hidden.groups[node.group]) {
+        showOnShip("groups", node.group, true);
+      }
+      pickHardware(entry.id);
+      whenShip().then(function (ship) {
+        ship.focus(entry.id);
+      });
+    } else if (entry.kind === "network") {
+      if (hwSpec.hidden.networks[entry.id]) {
+        showOnShip("networks", entry.id, true);
+      }
+      pickNetwork(entry.id);
+    } else {
+      if (hwSpec.hidden.groups[entry.id]) {
+        showOnShip("groups", entry.id, true);
+      }
+      whenShip().then(function (ship) {
+        ship.focusGroup(entry.id);
+      });
+    }
+  }
+
+  function wireShipPanel() {
+    el.shipSearchInput.addEventListener("input", function () {
+      shipCursor = -1;
+      renderShipResults();
+    });
+    el.shipSearchClear.addEventListener("click", function () {
+      el.shipSearchInput.value = "";
+      renderShipResults();
+      el.shipSearchInput.focus();
+    });
+    el.shipSearchResults.addEventListener("click", function (event) {
+      var row = event.target.closest ? event.target.closest(".gsearch__row") : null;
+      if (row) {
+        pickShipRow(Number(row.getAttribute("data-index")));
+      }
+    });
+    el.shipSearch.addEventListener("click", function (event) {
+      var button = event.target.closest ? event.target.closest("[data-chip]") : null;
+      if (!button) {
+        return;
+      }
+      var chip = button.closest(".shiprow");
+      var set = chip.getAttribute("data-set");
+      var key = chip.getAttribute("data-key");
+      var off = !!hwSpec.hidden[set][key];
+      if (button.getAttribute("data-chip") === "eye") {
+        showOnShip(set, key, off);
+        return;
+      }
+      if (set === "networks" && key === state.hwNetwork) {
+        pickHardware(null);
+        return;
+      }
+      ensureXray();
+      if (off) {
+        showOnShip(set, key, true);
+      }
+      if (set === "networks") {
+        pickNetwork(key);
+      } else {
+        whenShip().then(function (ship) {
+          ship.focusGroup(key);
+        });
+      }
+    });
+    el.shipSearch.addEventListener("keydown", function (event) {
+      if (event.target !== el.shipSearchInput) {
+        return;
+      }
+      if (event.key === "Escape") {
+        el.shipSearchInput.value = "";
+        shipCursor = -1;
+        renderShipResults();
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        moveShipCursor(event.key === "ArrowDown" ? 1 : -1);
+        event.preventDefault();
+      } else if (event.key === "Enter" && shipRows.length) {
+        pickShipRow(shipCursor < 0 ? 0 : shipCursor);
+        event.preventDefault();
+      }
+    });
+    el.shipExplorerToggle.addEventListener("click", function () {
+      setShipFold(function () {
+        state.shipExplorer = !state.shipExplorer;
+      });
+    });
+    el.shipSearch.addEventListener("click", function (event) {
+      var bar = event.target.closest ? event.target.closest("[data-section-toggle]") : null;
+      if (bar) {
+        var key = bar.getAttribute("data-section-toggle");
+        setShipFold(function () {
+          state.shipSections[key] = state.shipSections[key] === false;
+        });
+      }
+    });
+    // The panels' sizes move the gap the ship is framed in.
+    if (window.ResizeObserver) {
+      var watch = new ResizeObserver(reportInsets);
+      watch.observe(el.shipSearch);
+      watch.observe(el.graph3d);
+    }
+    // The Scene menu closes on Escape and on a click anywhere off it.
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && sceneOpen) {
+        openScene(false);
+        el.shipSceneToggle.focus();
+      }
+    });
+    document.addEventListener("pointerdown", function (event) {
+      if (sceneOpen && !event.target.closest(".scene3d")) {
+        openScene(false);
+      }
+    });
   }
 
   function wireGraph() {
@@ -2229,18 +3056,99 @@
     // The model card's way on to the view step (req 43).
     el.modelView.addEventListener("click", enterGraph);
     // The switch's other segment redraws the loaded model as that picture.
-    el.title.addEventListener("click", function (event) {
+    // The weather redresses the 3D scene in place, loaded or not: each
+    // switch's segment replaces the one on show.
+    wireShipPanel();
+    el.shipDock.addEventListener("click", function (event) {
       var option = event.target.closest ? event.target.closest(".modeswitch__option") : null;
-      var mode = option && option.getAttribute("data-mode");
-      // No change while a picture is still being drawn: two renders would overlap.
-      if (!mode || mode === state.graphMode || state.view !== "graph" || !el.graphLoading.hidden) {
+      if (!option || option.disabled) {
         return;
       }
-      state.graphMode = mode;
+      if (option === el.shipSceneToggle) {
+        openScene(!sceneOpen);
+        return;
+      }
+      var preset = option.getAttribute("data-view");
+      if (preset) {
+        whenShip().then(function (ship) {
+          ship.view(preset);
+        });
+        return;
+      }
+      var time = option.getAttribute("data-time");
+      var weather = option.getAttribute("data-weather");
+      var sea = option.getAttribute("data-sea");
+      var hull = option.getAttribute("data-hull");
+      if (hull) {
+        if (hull === state.hull) {
+          return;
+        }
+        state.hull = hull;
+        saveUserState();
+        renderWeather();
+        // The hardware goes with the x-ray, and its card with it.
+        pickHardware(null);
+        whenShip().then(function (ship) {
+          ship.setXray(hull === "xray");
+        });
+        return;
+      }
+      if (time) {
+        if (time === state.timeOfDay) {
+          return;
+        }
+        state.timeOfDay = time;
+      } else if (weather) {
+        if (weather === state.weather) {
+          return;
+        }
+        // The picked sea is kept, to come back when the weather lets it.
+        state.weather = weather;
+      } else {
+        if (sea === effectiveSea()) {
+          return;
+        }
+        state.sea = sea;
+      }
+      saveUserState();
+      renderWeather();
+      whenShip().then(function (ship) {
+        ship.setWeather(weatherSpec());
+      });
+    });
+    // A click on the ship's hardware picks it (or, off it, none).
+    window.addEventListener("dsm-ship-select", function (event) {
+      var detail = event.detail || {};
+      if (detail.network) {
+        pickNetwork(detail.network, true);
+      } else {
+        pickHardware(detail.id || null, true);
+      }
+    });
+    el.title.addEventListener("click", function (event) {
+      var option = event.target.closest ? event.target.closest(".modeswitch__option") : null;
+      // No change while a picture is still being drawn: two renders would overlap.
+      if (!option || state.view !== "graph" || !el.graphLoading.hidden) {
+        return;
+      }
+      var mode = option.getAttribute("data-mode");
+      var form = option.getAttribute("data-hwview");
+      if (form) {
+        if (form === state.hwView) {
+          return;
+        }
+        state.hwView = form;
+      } else if (!mode || mode === state.graphMode) {
+        return;
+      } else {
+        state.graphMode = mode;
+      }
       saveUserState();
       setMessage("graph", null, "");
-      if (graphModel) {
-        renderGraph(graphModel);
+      // The 3D ship draws no G6 picture, so the stage may have opened with none.
+      var model = graphModel || state.model;
+      if (model) {
+        renderGraph(model);
       } else {
         renderGraphMode();
       }

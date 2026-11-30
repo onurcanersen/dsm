@@ -197,7 +197,7 @@
           }
           parents[id] = parentId;
           labels[id] = name;
-          entries.push({ type: "hierarchy", tag: level.tag, glyph: GLYPHS[level.key], id: id, label: name, text: name.toLowerCase() });
+          entries.push({ type: level.key, tag: level.tag, glyph: GLYPHS[level.key], id: id, label: name, text: name.toLowerCase() });
           return made;
         });
         node.data.count += 1;
@@ -233,7 +233,7 @@
         labels[groupNode.id] = group.label;
         // "pub", "pub to", "publishes to" and "runs on" all find the card.
         entries.push({
-          type: "relation",
+          type: group.key,
           tag: "Relation",
           glyph: GLYPHS[group.kind],
           id: groupNode.id,
@@ -315,15 +315,20 @@
    * console columns each take their own gutter. Each column's taps leave a
    * little lower than the column before, so no two share a height, and
    * the lanes of a gutter are dealt lowest tap innermost, so no tap's run
-   * across the gutter crosses another's run down it. The first row is at
-   * least the network cabinet's height, so every channel runs under every
-   * stub. Each node is drawn once. Positions are computed here, so the
-   * graph runs with no layout. */
+   * across the gutter crosses another's run down it. A tap turns along the
+   * channel as high as it can: under its row, and below its bar's top (its
+   * switch's stub), so a group on the upper networks shows its lines beside
+   * it however tall the network cabinet. Along a row the turns only deepen
+   * from left to right, so no run crosses a drop; a card's taps into a
+   * right gutter leave in reverse bus order, so the lowest (innermost) one
+   * goes to the highest bar and turns first. Each node is drawn once.
+   * Positions are computed here, so the graph runs with no layout. */
 
   var CONTENT_X = 24; // from the picture's left edge to the network cabinet
-  var BUS_PITCH = 18; // from one bar to the next
-  var BUS_W = BUS_PITCH; // a bar's node: the hover band (the name sits on its switch)
+  var BUS_PITCH = 20; // from one bar to the next: a name tag (12px, 4px off its line; see .bus__tag) and 4px clear of the bar before
+  var BUS_W = BUS_PITCH; // a bar's node: the hover band, and the name beside the line
   var LINE_X = BUS_W / 2; // the line's offset from the node's left: its middle
+  var TAG_PAD = 6; // a tag's clearance from the bar's ends
   var RACK_RULE = 32; // the cabinet's head: the group's name and unit count over a rule
   var RACK_HEAD = RACK_RULE + 8; // the head and the clearance under its rule, to the first unit
   var RACK_PAD = 9; // the cabinet's rails: from its frame to the servers
@@ -340,7 +345,18 @@
   var END_PAD = 40; // the bars' run past the last row's channel; LANE_PAD holds LINE_RADIUS
   var MIN_RUN = 160; // the shortest line down a bar (no node on any network)
 
+  // The last model's index, kept: every filter change rebuilds the picture
+  // from it, and a large inventory is worth indexing once.
+  var indexed = { msd: null, index: null };
+
   function hardwareIndex(msd) {
+    if (indexed.msd !== msd) {
+      indexed = { msd: msd, index: indexHardware(msd) };
+    }
+    return indexed.index;
+  }
+
+  function indexHardware(msd) {
     var g = msd.graph || {};
     var nodes = indexById(g.nodes);
     var networks = indexById(g.networks);
@@ -448,8 +464,14 @@
       return onPicture(picks.networks, id);
     });
     var shownBus = {};
-    busIds.forEach(function (id) {
+    var busRank = {};
+    busIds.forEach(function (id, k) {
       shownBus[id] = true;
+      busRank[id] = k;
+    });
+    var busHue = {};
+    allBuses.forEach(function (id, k) {
+      busHue[id] = hueOf(k);
     });
 
     // The cards: every node of an opened group on a shown network, in group
@@ -501,7 +523,7 @@
           attrs: network,
           unit: true,
           count: (index.members[busId] || []).length,
-          color: hueOf(allBuses.indexOf(busId))
+          color: busHue[busId]
         }
       };
     });
@@ -569,13 +591,30 @@
 
     var x = startX;
     var rowTop = 0;
-    // The first row is at least the network cabinet's height (see above).
-    var rowH = switchRackH;
+    var rowH = 0;
     // The rows of groups, each with the taps its cards drop:
-    // { key, nodeId, i, network, exitY, laneX, node }.
+    // { key, nodeId, i, network, exitY, laneX, node, channelY }.
     var rows = [{ top: 0, taps: [] }];
     function row() {
       return rows[rows.length - 1];
+    }
+    // The row ends: each tap's turn along the channel, from the left, as
+    // high as it can be (under the row, past its bar's top) and below the
+    // turn of every tap to its left (see above).
+    function closeRow() {
+      var r = row();
+      r.bottom = rowTop + rowH;
+      r.deepest = r.bottom;
+      var prev = -Infinity;
+      r.taps
+        .slice()
+        .sort(function (a, b) {
+          return a.laneX - b.laneX;
+        })
+        .forEach(function (tap) {
+          tap.channelY = Math.max(prev + LANE_PITCH, r.bottom + LANE_PAD, barTop[tap.network] + LANE_PAD);
+          prev = r.deepest = tap.channelY;
+        });
     }
     cabinets.forEach(function (cabinet) {
       // The group's cards: the servers as wide as the widest of them, the
@@ -593,7 +632,7 @@
             return shownBus[link.network];
           })
           .sort(function (a, b) {
-            return busIds.indexOf(a.network) - busIds.indexOf(b.network);
+            return busRank[a.network] - busRank[b.network];
           });
         var datum = {
           id: nodeId,
@@ -648,8 +687,8 @@
       var groupH = Math.max(rackH, consolesH);
       if (x > startX && x + groupW > wrapRight) {
         // A new row, under the channel the row above needs for its taps.
-        row().bottom = rowTop + rowH;
-        rowTop += rowH + Math.max(RACK_GAP, LANE_PAD * 2 + row().taps.length * LANE_PITCH);
+        closeRow();
+        rowTop = Math.max(row().bottom + RACK_GAP, row().taps.length ? row().deepest + LANE_PAD + LANE_PITCH : 0);
         rowH = 0;
         x = startX;
         rows.push({ top: rowTop, taps: [] });
@@ -658,9 +697,11 @@
 
       // Cards placed ({ card, left, width, top, shift }), their taps
       // leaving the side `side` ("left" or "right") into the gutter that
-      // starts at `gutterX`: a tap leaves at its own height, the first
-      // bus's highest, `shift` lower in a later column; the lanes are
-      // dealt from the gutter's near edge outward, lowest tap first.
+      // starts at `gutterX`: a tap leaves at its own height, `shift` lower
+      // in a later column, the first bus's highest on the left and lowest
+      // on the right, so the innermost lane goes to the highest bar (see
+      // above); the lanes are dealt from the gutter's near edge outward,
+      // lowest tap first.
       function placeCards(placements, side, gutterX) {
         var taps = [];
         placements.forEach(function (placement) {
@@ -672,7 +713,8 @@
           datum.style = { x: placement.left + placement.width / 2, y: placement.top + BOX_HEIGHT / 2, zIndex: 1 };
           nodes.push(datum);
           card.links.forEach(function (link, i) {
-            var exit = (BOX_HEIGHT * (i + 1)) / (card.links.length + 1) + placement.shift;
+            var slot = side === "right" ? card.links.length - 1 - i : i;
+            var exit = (BOX_HEIGHT * (slot + 1)) / (card.links.length + 1) + placement.shift;
             datum.data.ports.push({ key: "tap" + i, placement: [side === "right" ? 1 : 0, exit / BOX_HEIGHT] });
             taps.push({
               key: "tap:" + nodeId + ":" + i,
@@ -744,19 +786,27 @@
     });
 
     // The taps' runs, the same from every row: a tap drops from its lane to
-    // the channel under its row and runs along it leftwards to its bar,
-    // meeting the bar at the run's height. Along the channel the taps from
-    // further left turn higher, so no run crosses another's drop.
-    row().bottom = rowTop + rowH;
+    // its turn in the channel under its row (see closeRow) and runs along
+    // it leftwards to its bar, meeting the bar at the run's height.
+    closeRow();
+    var deepest = 0;
+    // What a hover lights (see reachOf), gathered here once rather than
+    // searched for among every line on each hover: a node's taps with the
+    // bar, line and switch of each network it taps, and a network's taps
+    // with their nodes.
+    var reach = { node: {}, bus: {} };
+    busIds.forEach(function (busId) {
+      reach.bus[busId] = [];
+    });
     rows.forEach(function (r) {
-      var taps = r.taps.slice().sort(function (a, b) {
-        return a.laneX - b.laneX;
-      });
-      var channelY = r.bottom + LANE_PAD;
-      taps.forEach(function (tap) {
-        var points = [[tap.laneX, tap.exitY], [tap.laneX, channelY]];
-        busPorts[tap.network].push({ key: tap.key, y: channelY });
-        channelY += LANE_PITCH;
+      if (r.taps.length) {
+        deepest = Math.max(deepest, r.deepest);
+      }
+      r.taps.forEach(function (tap) {
+        var points = [[tap.laneX, tap.exitY], [tap.laneX, tap.channelY]];
+        busPorts[tap.network].push({ key: tap.key, y: tap.channelY });
+        (reach.node[tap.nodeId] || (reach.node[tap.nodeId] = [])).push(tap.key, "bus:" + tap.network, "stub:" + tap.network, tap.network);
+        reach.bus[tap.network].push(tap.key, tap.nodeId);
         edges.push({
           id: tap.key,
           source: tap.nodeId,
@@ -777,8 +827,12 @@
       });
     });
     // Every node is findable, a card or not (a node on no network has none).
+    var carded = {};
+    cardIds.forEach(function (nodeId) {
+      carded[nodeId] = true;
+    });
     Object.keys(index.nodes).forEach(function (nodeId) {
-      if (cardIds.indexOf(nodeId) !== -1) {
+      if (carded[nodeId]) {
         return;
       }
       var node = index.nodes[nodeId];
@@ -789,7 +843,7 @@
     // The bars beside the grid, each from its switch's stub down to one
     // shared end past the last row's channel, past the cabinet's foot and
     // at least MIN_RUN below the lowest stub; the stub joins the bar's top.
-    var busBottom = Math.max(switchRackH + END_PAD, cardIds.length ? rowTop + rowH + LANE_PAD * 2 + row().taps.length * LANE_PITCH + END_PAD : 0);
+    var busBottom = Math.max(switchRackH + END_PAD, cardIds.length ? Math.max(row().bottom, deepest) + LANE_PAD + LANE_PITCH + END_PAD : 0);
     busIds.forEach(function (busId) {
       busBottom = Math.max(busBottom, barTop[busId] + MIN_RUN);
     });
@@ -811,6 +865,7 @@
           empty: !count,
           w: BUS_W,
           h: busH,
+          labelH: tagLength(network.name),
           color: hues[busId],
           count: count,
           ports: [{ key: "end", placement: [LINE_X / BUS_W, 1] }].concat(
@@ -857,7 +912,11 @@
       homes: index.homes,
       parents: {},
       labels: labels,
-      index: entries
+      index: entries,
+      reach: reach,
+      buses: nodes.filter(function (datum) {
+        return datum.data.level === "bus";
+      })
     };
   }
 
@@ -977,9 +1036,18 @@
     sub: { font: "10px Barlow, sans-serif", spacing: 0.3 },
     row: { font: "11.5px Barlow, sans-serif", spacing: 0.23 },
     toggle: { font: "12px Barlow, sans-serif", spacing: 0 },
+    tag: { font: "600 9px Barlow, sans-serif", spacing: 1.08 },
     rackName: { font: "600 11px Barlow, sans-serif", spacing: 1.54 },
     rackCount: { font: "10px Barlow, sans-serif", spacing: 1 }
   };
+
+  // From the .bus__tag rule of app.css: the name has no pill, so no ends.
+  var TAG_ENDS = 0;
+
+  // The length a name tag takes down its bar.
+  function tagLength(name) {
+    return Math.ceil(textWidth("tag", String(name).toUpperCase()) + TAG_ENDS + 2);
+  }
 
   // From the rack rules of app.css: the head's paddings and gap, and the
   // count pill's padding and border.
@@ -1117,17 +1185,57 @@
   }
 
   // A bus of the hardware view: the hover band down the bar (the line is
-  // the network's edge under it). The bar wears no name: each network's
-  // name stands on its switch in the cabinet. The node count stays in the
-  // hover card. The box modifiers become bus ones.
+  // the network's edge under it) and its name written beside the line in
+  // the network's hue, read top to bottom. The tag slides down by the bar's
+  // stuck offset, so it stays in view as the picture scrolls
+  // (stickLabels); the node count stays in the hover card. The box
+  // modifiers become bus ones.
   function busHtml(datum, modifier) {
     var data = datum.data || {};
     var classes = "bus" + (data.empty ? " bus--empty" : "") + (modifier ? " " + modifier.replace(/box--/g, "bus--") : "");
+    var offset = stuck[datum.id] || TAG_PAD;
     return (
       '<div class="' + classes + '" data-id="' + escapeHtml(datum.id) + '"' + (data.color ? ' style="--bus:' + data.color + '"' : "") + ">" +
       '<div class="bus__line"></div>' +
+      '<div class="bus__tag" style="top:' + offset + 'px">' + escapeHtml(data.label) + "</div>" +
       "</div>"
     );
+  }
+
+  // The tags are sticky: when a bar's top scrolls out under the title
+  // block, its tag slides down the line to stay just under it, as far as
+  // the bar's end. The offsets, in canvas units, are kept for the bus
+  // markup and set on the DOM in place.
+  var stuck = {};
+
+  function stickLabels() {
+    if (!graph || mode !== "hw" || !el.graph || !tree) {
+      return;
+    }
+    var viewTop = graph.getCanvasByViewport([0, topClearance()])[1];
+    (tree.buses || []).forEach(function (datum) {
+      var data = datum.data || {};
+      var top = datum.style.y - data.h / 2;
+      var offset = Math.max(TAG_PAD, Math.min(viewTop - top + TAG_PAD, data.h - data.labelH - TAG_PAD));
+      stuck[datum.id] = offset;
+      var tag = el.graph.querySelector('.bus[data-id="' + datum.id + '"] .bus__tag');
+      if (tag) {
+        tag.style.top = offset + "px";
+      }
+    });
+  }
+
+  var stickQueued = false;
+
+  function queueStick() {
+    if (stickQueued) {
+      return;
+    }
+    stickQueued = true;
+    requestAnimationFrame(function () {
+      stickQueued = false;
+      stickLabels();
+    });
   }
 
   // A cabinet of the hardware view: the software view's box as a frame,
@@ -1740,7 +1848,16 @@
                 align: true
               }
         )
-        .concat({ type: "hover-activate", degree: 1 }),
+        // In the hardware view a card's or bar's hover is lightLines' alone,
+        // which lights its whole reach in one batch (a bar's neighbours are
+        // every node on its network); G6's own lights the lines.
+        .concat({
+          type: "hover-activate",
+          degree: 1,
+          enable: function (event) {
+            return mode !== "hw" || event.targetType === "edge";
+          }
+        }),
       // Attribute display on hover (req 43); the hardware view's lines too.
       plugins: [
         {
@@ -1762,6 +1879,50 @@
           }
         }
       ]
+    });
+  }
+
+  // G (G6 5.1's renderer) runs every layer's render on every animation
+  // frame, and each one walks the whole scene even when nothing changed:
+  // with every cabinet open that idle walk alone takes a slow machine's
+  // frame budget. A frame is skipped here unless G has a reason to draw (a
+  // shape added, removed or restyled, or the camera moved) or a shape was
+  // marked dirty since the last one (dirtyToRoot, which G turns into a
+  // reason only inside the render this skips). Left as is when G's
+  // internals are not where 5.1.1 keeps them.
+  function renderOnChange(g) {
+    var canvas = g.getCanvas && g.getCanvas();
+    var layers = (canvas && canvas.getLayers && canvas.getLayers()) || {};
+    Object.keys(layers).forEach(function (name) {
+      var layer = layers[name];
+      var service = layer && layer.getRenderingService && layer.getRenderingService();
+      var context = layer && layer.getRenderingContext && layer.getRenderingContext();
+      var scene = service && service.globalRuntime && service.globalRuntime.sceneGraphService;
+      if (!service || service.dsmLazy || typeof service.render !== "function" || !context || !context.renderReasons || !scene || typeof scene.dirtyToRoot !== "function") {
+        return;
+      }
+      if (!scene.dsmLazy) {
+        var dirtyToRoot = scene.dirtyToRoot;
+        scene.dirtyToRoot = function (node) {
+          var view = node && node.ownerDocument && node.ownerDocument.defaultView;
+          if (view) {
+            view.dsmChanged = true;
+          }
+          return dirtyToRoot.apply(this, arguments);
+        };
+        scene.dsmLazy = true;
+      }
+      var render = service.render;
+      service.render = function () {
+        if (this.inited && !context.renderReasons.size && !layer.dsmChanged) {
+          return undefined;
+        }
+        layer.dsmChanged = false;
+        return render.apply(this, arguments);
+      };
+      service.dsmLazy = true;
+      // Whatever changed before the patch draws on the next frame.
+      layer.dsmChanged = true;
     });
   }
 
@@ -1835,6 +1996,7 @@
         return graph.translateBy([(shot.position[0] - at[0]) * shot.zoom, (shot.position[1] - at[1]) * shot.zoom], false);
       })
       .then(function () {
+        stickLabels();
         return shot.pinned ? pin(shot.pinned) : undefined;
       });
   }
@@ -1849,6 +2011,7 @@
     }
     lit = null;
     releaseTypeChips();
+    tallyTypeChips();
     fillFilters(index);
     pressFilterChips();
     pending = Promise.resolve();
@@ -1861,6 +2024,9 @@
     // its rows' scroll; bring the lit row back into view.
     graph.on("node:pointerenter", relitRow);
     graph.on("node:pointerleave", relitRow);
+    // The bars' tags follow the view (see stickLabels).
+    stuck = {};
+    graph.on("aftertransform", queueStick);
     // A hovered card lights its reach (see reachOf): the networks' lines
     // and switches of a node, the path to the root of a software box.
     graph.on("node:pointerenter", function (event) {
@@ -1884,6 +2050,7 @@
     return graph
       .render()
       .then(function () {
+        renderOnChange(graph);
         return shot ? restoreView(shot) : fitPicture();
       })
       .then(function () {
@@ -1955,7 +2122,8 @@
       .then(function () {
         var at = graph.getViewportByCanvas([left, top]);
         return graph.translateBy([pad[3] - at[0], topClearance() - at[1]], false);
-      });
+      })
+      .then(stickLabels);
   }
 
   function fitPicture() {
@@ -1993,7 +2161,7 @@
   var LIMIT = 40;
   // Results come ranked by how the query hits (prefix, word start, inside),
   // then by type in this order, then shortest name first.
-  var TYPE_ORDER = { csu: 0, hierarchy: 1, node: 2, network: 2, topic: 3, message: 4, lib: 5, relation: 6 };
+  var TYPE_ORDER = { csu: 0, csms: 1, css: 1, csci: 1, csc: 1, node: 2, network: 2, topic: 3, message: 4, lib: 5, runs_on: 6, publishes_to: 6, subscribes_to: 6, sends: 6, receives: 6, uses: 6 };
 
   // The panel's state: the pressed type chips of the software view, the rows
   // on show, the selected row (lit until the next pick or query change) and
@@ -2146,6 +2314,39 @@
     }
   }
 
+  // The software view's type chips each tally the search entries of their
+  // type in the model, and each row's title the sum of its chips; made
+  // afresh for every model, blank while no tree is built.
+  function tallyTypeChips() {
+    if (!el.panel) {
+      return;
+    }
+    var counts = {};
+    (mode === "sw" && tree ? tree.index : []).forEach(function (entry) {
+      counts[entry.type] = (counts[entry.type] || 0) + 1;
+    });
+    Array.prototype.forEach.call(el.panel.querySelectorAll('.gfilter[data-mode="sw"] .gfilter__row'), function (row) {
+      var sum = 0;
+      Array.prototype.forEach.call(row.querySelectorAll(".gsearch__chip[data-type]"), function (chip) {
+        var count = counts[chip.getAttribute("data-type")] || 0;
+        sum += count;
+        setTally(chip, count);
+      });
+      setTally(row.querySelector(".gfilter__title"), sum);
+    });
+  }
+
+  function setTally(host, count, word) {
+    var tally = host.querySelector(".gfilter__tally");
+    if (!tally) {
+      tally = document.createElement("i");
+      tally.className = "gfilter__tally";
+      host.appendChild(tally);
+    }
+    tally.textContent = String(count);
+    tally.title = plural(count, word || "result");
+  }
+
   function clearQuery() {
     if (!el.panel) {
       return;
@@ -2267,14 +2468,16 @@
 
   // What a card reaches. In the hardware view, for a node, its taps, the
   // bars and lines of its networks and their switches; for a switch, its
-  // line and bar, its nodes and their taps to it. In the software view,
-  // the boxes above it up to the root and the edges between them. The
-  // card itself first.
-  function reachOf(id) {
+  // line and bar, its nodes and their taps to it; for a bar, under the
+  // pointer only (`hover`), its switch's reach. All read from the reach
+  // the build gathered (see buildHardware), so nothing is searched on a
+  // hover. In the software view, the boxes above it up to the root and the
+  // edges between them. The card itself first.
+  function reachOf(id, hover) {
     var datum = tree ? nodeData(id) : null;
-    var level = datum ? (datum.data || {}).level : null;
-    var ids = [];
+    var data = datum ? datum.data || {} : {};
     if (mode === "sw") {
+      var ids = [];
       var child = id;
       var parent = datum ? tree.parents[child] : null;
       if (parent) {
@@ -2285,53 +2488,74 @@
         child = parent;
         parent = tree.parents[child];
       }
-    }
-    if (level === "node") {
-      ids.push(id);
-      graph.getEdgeData().forEach(function (edge) {
-        if ((edge.data || {}).edge === "tap" && edge.source === id) {
-          ids.push(edge.id, edge.target);
+      return ids.filter(function (each) {
+        try {
+          graph.getElementState(each);
+        } catch (error) {
+          return false;
         }
-      });
-      (tree.homes[id] || []).forEach(function (link) {
-        ids.push("stub:" + link.network, link.network);
-      });
-    } else if (level === "switch") {
-      ids.push(id, "stub:" + id, "bus:" + id);
-      graph.getEdgeData().forEach(function (edge) {
-        if ((edge.data || {}).edge === "tap" && edge.target === "bus:" + id) {
-          ids.push(edge.id, edge.source);
-        }
+        return true;
       });
     }
-    return ids.filter(function (each) {
-      try {
-        graph.getElementState(each);
-      } catch (error) {
-        return false;
+    var reach = (tree && tree.reach) || { node: {}, bus: {} };
+    if (data.level === "node") {
+      return [id].concat(reach.node[id] || []);
+    }
+    var busId = data.level === "switch" ? id : data.level === "bus" && hover ? data.network : null;
+    if (busId === null || !reach.bus[busId]) {
+      return [];
+    }
+    return [busId, "stub:" + busId, "bus:" + busId].concat(reach.bus[busId]);
+  }
+
+  // Adds or removes one state on many elements in one call, keeping each
+  // one's other states: G6 redraws once for the lot rather than once each.
+  function withStates(ids, name, on) {
+    var next = {};
+    var changed = false;
+    ids.forEach(function (id) {
+      if (Object.hasOwn(next, id)) {
+        return;
       }
-      return true;
+      var current = graph.getElementState(id);
+      if ((current.indexOf(name) !== -1) === on) {
+        return;
+      }
+      next[id] = on
+        ? current.concat(name)
+        : current.filter(function (state) {
+            return state !== name;
+          });
+      changed = true;
     });
+    return changed ? graph.setElementState(next, false) : Promise.resolve();
   }
 
   // Lights or unlights a card's reach as the hover does.
-  function lightReach(id, on) {
-    return Promise.all(
-      reachOf(id).map(function (each) {
-        return withState(each, "active", on);
-      })
-    );
+  function lightReach(id, on, hover) {
+    return withStates(reachOf(id, hover), "active", on);
   }
 
   // A hovered card lights its reach beyond what hover-activate reaches
-  // (its neighbours alone), and unlights it on leaving; a pinned card's
-  // reach (hardware view) is put back after any leave, since the hover's
-  // own unlighting may have crossed it.
+  // (its neighbours alone; in the hardware view it lights only the lines),
+  // and unlights it on leaving, all but what a pinned card (hardware view)
+  // keeps lit; the pinned reach is then put back whole, since the
+  // unlighting of a line's hover may have crossed it.
   function lightLines(event, on) {
-    if (!event.target || !tree) {
+    if (!event.target || !tree || !graph) {
       return;
     }
-    lightReach(event.target.id, on).then(function () {
+    var ids = reachOf(event.target.id, true);
+    if (!on && pinned) {
+      var kept = {};
+      reachOf(pinned).forEach(function (each) {
+        kept[each] = true;
+      });
+      ids = ids.filter(function (each) {
+        return !kept[each];
+      });
+    }
+    withStates(ids, "active", on).then(function () {
       if (!on && pinned && graph) {
         lightReach(pinned, true);
       }
@@ -2445,6 +2669,9 @@
       .forEach(function (group) {
         groups.appendChild(filterChip("groups", group, group || "ungrouped", null, seen[group]));
       });
+    // Each row's title counts its chips: the model's networks, its groups.
+    setTally(networks.parentNode.querySelector(".gfilter__title"), networks.childNodes.length, "network");
+    setTally(groups.parentNode.querySelector(".gfilter__title"), groups.childNodes.length, "group");
     networks.parentNode.hidden = !networks.childNodes.length;
     groups.parentNode.hidden = !groups.childNodes.length;
     markFilters(!!(networks.childNodes.length || groups.childNodes.length));
@@ -2612,7 +2839,7 @@
     el.clear = panel.querySelector(".gsearch__clear");
     el.count = panel.querySelector(".gsearch__count");
     el.results = panel.querySelector(".gsearch__results");
-    el.filter = panel.querySelector(".gfilter");
+    el.filter = panel.querySelector('.gfilter[data-mode="hw"]');
     el.input.addEventListener("input", function () {
       cursor = -1;
       renderResults();
@@ -2673,19 +2900,62 @@
   // on it. The search panel is optional: without one the search is inert.
   // Zooms the hardware picture about the pointer by a wheel step, within
   // the graph's zoom range (see makeGraph); other wheels pass to G6.
+  // The wheel steps since the last frame, applied together on the next one:
+  // a pinch sends dozens a second, more than a slow machine draws.
+  var wheel = { step: 0, at: null, queued: false };
+
   function wheelZoom(event) {
-    if (!graph || mode !== "hw" || !(event.ctrlKey || event.metaKey)) {
+    // A wheel forwardWheel passed on (untrusted) was zoomed by as it came.
+    if (!graph || mode !== "hw" || !(event.ctrlKey || event.metaKey) || !event.isTrusted) {
       return;
     }
     event.preventDefault();
     // A mouse notch (about 100) zooms by a fifth; a pinch's small deltas
     // come in a smooth run of smaller steps.
-    var step = Math.max(-200, Math.min(200, -event.deltaY));
-    var zoom = graph.getZoom() * Math.exp(step * 0.002);
-    var cap = uiScale();
-    zoom = Math.max(0.2 * cap, Math.min(3 * cap, zoom));
+    wheel.step += Math.max(-200, Math.min(200, -event.deltaY));
     var rect = el.graph.getBoundingClientRect();
-    graph.zoomTo(zoom, false, [event.clientX - rect.left, event.clientY - rect.top]);
+    wheel.at = [event.clientX - rect.left, event.clientY - rect.top];
+    if (wheel.queued) {
+      return;
+    }
+    wheel.queued = true;
+    requestAnimationFrame(function () {
+      var step = wheel.step;
+      wheel.step = 0;
+      wheel.queued = false;
+      if (!graph || mode !== "hw") {
+        return;
+      }
+      var cap = uiScale();
+      var zoom = Math.max(0.2 * cap, Math.min(3 * cap, graph.getZoom() * Math.exp(step * 0.002)));
+      graph.zoomTo(zoom, false, wheel.at);
+    });
+  }
+
+  // The canvas G6 takes its pointer and wheel events on: the main layer's.
+  function eventCanvas() {
+    try {
+      return graph.getCanvas().getLayer("main").getContextService().getDomElement();
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // The cards are HTML laid over the canvas, so a wheel over one never
+  // reaches the canvas, where G6's scroll (hardware view) and zoom
+  // (software view) listen: it is passed on to the canvas as it came. A
+  // wheel a relation card's list scrolls with stops short of here (see
+  // mount), and the Ctrl or Cmd wheel stays wheelZoom's as well.
+  function forwardWheel(event) {
+    if (!graph || !event.isTrusted) {
+      return;
+    }
+    var canvas = eventCanvas();
+    if (!canvas || event.target === canvas || canvas.contains(event.target)) {
+      return;
+    }
+    event.preventDefault();
+    canvas.dispatchEvent(new WheelEvent("wheel", event));
   }
 
   function mount(container, panel) {
@@ -2704,6 +2974,7 @@
     // The hardware view zooms on a Ctrl or Cmd wheel, and on a trackpad
     // pinch, which the browser delivers as a wheel with ctrlKey set.
     el.graph.addEventListener("wheel", wheelZoom, { passive: false });
+    el.graph.addEventListener("wheel", forwardWheel, { passive: false });
     el.graph.addEventListener("mouseover", function (event) {
       var rowEl = closest(event, ".list__row");
       if (rowEl) {
@@ -2740,6 +3011,7 @@
     window.addEventListener("resize", function () {
       if (graph) {
         graph.resize();
+        queueStick();
       }
     });
   }
@@ -2804,9 +3076,53 @@
     }
   }
 
+  // The hardware for the 3D ship (static/ship.js): the networks in bus
+  // order with the hues the 2D picture gives them, and every node with its
+  // inventory fields and its taps, as plain data. Missing values read "—".
+  function hardware(msd) {
+    var index = hardwareIndex(msd);
+    var networks = orderBuses(index).map(function (busId, k) {
+      return { id: busId, name: String(index.networks[busId].name || busId), hue: hueOf(k) };
+    });
+    var hues = {};
+    networks.forEach(function (network) {
+      hues[network.id] = network;
+    });
+    var nodes = Object.keys(index.nodes).map(function (nodeId) {
+      var node = index.nodes[nodeId];
+      return {
+        id: nodeId,
+        name: String(node.name || nodeId),
+        group: groupOf(node),
+        console: hasDisplay(node),
+        units: index.units[nodeId] || 0,
+        attrs: {
+          group: shown(node.group),
+          hw: shown(node.hw),
+          os: shown(node.os),
+          mw: shown(node.mw),
+          gpu: shown(node.gpu),
+          display: shown(node.display)
+        },
+        links: (index.homes[nodeId] || []).map(function (tap) {
+          var network = hues[tap.network];
+          return {
+            network: tap.network,
+            name: network.name,
+            hue: network.hue,
+            device: shown(tap.device),
+            bandwidth: bandwidthText(tap.bandwidth)
+          };
+        })
+      };
+    });
+    return { networks: networks, nodes: nodes };
+  }
+
   window.DsmHierarchyGraph = {
     mount: mount,
     load: load,
+    hardware: hardware,
     fit: fit,
     resize: resize,
     // The hardware picture has nothing to fold.

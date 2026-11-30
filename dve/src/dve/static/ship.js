@@ -35,6 +35,24 @@ const WATERLINE = 2.4;
 const EXTENT = 10000;
 // The water normals texture, beside the vendored three.js build.
 const WATER_NORMALS = new URL("./vendor/three/textures/waternormals.jpg", import.meta.url).href;
+// The sea's mirror is a second drawing of the whole scene, which makes it the
+// picture's most expensive frame, so it is drawn every MIRROR_EVERY-th frame
+// and its image kept in between: the sea then reflects up to MIRROR_EVERY - 1
+// frames ago. One restores it with 1.
+const MIRROR_EVERY = 3;
+// The picture is drawn at this share of the stage's CSS pixels and stretched
+// back up by the browser: a software rasteriser pays for every pixel of the sea
+// and sky, and they fill the whole stage, so the number of pixels is what it
+// costs. 0.7 draws 49% of them, and softens thin rigging to get there; set it
+// to 1 for the sharp picture again, at the cost of the frames this one saves.
+const RENDER_SCALE = 0.7;
+// The picture is drawn no more than once per FRAME_MS: a software rasteriser
+// pays for every frame, and the swell does not ask for sixty of them a second.
+// The camera is not gated (see tick), so this is the drawing's rate rather than
+// the picture's smoothness under the hand. Thirty rather than 1000/30 so that
+// two of a 60 Hz display's callbacks clear it outright instead of landing on its
+// boundary. 0 draws every frame the browser offers.
+const FRAME_MS = 30;
 
 // The hero view: this far round from dead ahead and this high, the ship
 // filling this share of the stage.
@@ -124,6 +142,11 @@ let loading = null;
 let loadedUrl = null;
 let running = false;
 let frame = 0;
+// The frame count the sea's mirror is kept to (see MIRROR_EVERY); `frame` is
+// the animation handle, not a count.
+let mirrorTick = 0;
+// When the picture was last drawn, in the animation clock (see FRAME_MS).
+let drawnAt = 0;
 // The hero view worked out for the model.
 let hero = null;
 // The glide under way: { start, from, to } in orbit terms, or null.
@@ -138,8 +161,13 @@ function mount(node) {
     return;
   }
   host = node;
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // No multisampling, on every machine: the ship is drawn on software
+  // rasterisers here, where every pixel of the picture costs CPU the machine
+  // does not have. The ratio is pinned to one so that RENDER_SCALE is the only
+  // thing deciding how many of those pixels there are, whatever the display's
+  // own ratio. A quality choice per machine would start with these two lines.
+  renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+  renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.55;
@@ -404,9 +432,21 @@ function tuneWater(sea) {
     material.fragmentShader = material.fragmentShader.replace(from, to);
   };
   swap("uniform vec3 waterColor;", "uniform vec3 waterColor;\nuniform float floor_;\nuniform float diffuseK;\nuniform float shiny;\nuniform float specK;\nuniform float glint;");
-  // Rain rings: in a jittered grid at two scales, each drop's ring spreads
-  // and dies on its own clock, tilting the surface; strongest near the
-  // camera, gone in the distance where they would only shimmer.
+  // Rain rings: in a jittered grid, each drop's ring spreads and dies on its
+  // own clock, tilting the surface; strongest near the camera, gone in the
+  // distance where they would only shimmer. One scale, and of the grid only the
+  // four cells about the corner nearest the fragment are read. A drop is born
+  // anywhere inside its cell, so a ring can reach into a neighbour from either
+  // side of it: at most 0.943 of a cell (0.8 of a cell grown, plus the annulus'
+  // width), which the far edge of a 2x2 window does not cover. Counted over the
+  // plane, that drops about 7% of the ring arcs a fragment should see and about
+  // 1% of their summed tilt; the misses sit at cell corners, where one ring
+  // ending while its neighbour begins reads as a ripple thinning rather than a
+  // seam. Nine cells about the fragment's own cell would keep every ring, for
+  // three times the hashing (27 evaluations per fragment against 12) on the very
+  // machine this loop was cut down for. Widen the ring or speed its growth and
+  // more goes unread. The offset in q keeps the grid off the hash's degenerate
+  // origin.
   swap(
     "void main() {",
     `uniform float rings;
@@ -417,22 +457,19 @@ function tuneWater(sea) {
     }
     vec2 rainRings(vec2 p, float t) {
       vec2 tilt = vec2(0.0);
-      for (int layer = 0; layer < 2; layer++) {
-        float scale = layer == 0 ? 1.4 : 2.6;
-        vec2 q = p * scale + float(layer) * 19.7;
-        vec2 cell = floor(q);
-        for (int j = -1; j <= 1; j++) {
-          for (int i = -1; i <= 1; i++) {
-            vec2 c = cell + vec2(float(i), float(j));
-            float h = rainHash(c + float(layer) * 11.3);
-            vec2 centre = c + vec2(rainHash(c + 3.7), rainHash(c + 9.1));
-            float age = fract(t * (0.9 + h * 0.5) + h * 5.0);
-            vec2 d = q - centre;
-            float r = length(d);
-            float w = (r - age * 0.8) * 22.0;
-            if (abs(w) < 3.14159) {
-              tilt += (d / max(r, 0.001)) * sin(w) * (1.0 - age) * (1.0 - age);
-            }
+      vec2 q = p * 1.4 + 19.7;
+      vec2 base = floor(q) - step(fract(q), vec2(0.5));
+      for (int j = 0; j <= 1; j++) {
+        for (int i = 0; i <= 1; i++) {
+          vec2 c = base + vec2(float(i), float(j));
+          float h = rainHash(c);
+          vec2 centre = c + vec2(rainHash(c + 3.7), rainHash(c + 9.1));
+          float age = fract(t * (0.9 + h * 0.5) + h * 5.0);
+          vec2 d = q - centre;
+          float r = length(d);
+          float w = (r - age * 0.8) * 22.0;
+          if (abs(w) < 3.14159) {
+            tilt += (d / max(r, 0.001)) * sin(w) * (1.0 - age) * (1.0 - age);
           }
         }
       }
@@ -466,6 +503,18 @@ function tuneWater(sea) {
     hidden.forEach((object) => {
       object.visible = true;
     });
+  };
+  // The mirror is drawn every MIRROR_EVERY-th frame, and its hook is skipped
+  // whole between those frames — the target is cleared whichever way the draw
+  // is attempted, so the last image can only be kept by not drawing at all.
+  // The vendored hook already leaves the image alone when the camera is under
+  // the sea, so a stale mirror is a state the water shader has to keep.
+  const mirrored = sea.onBeforeRender;
+  sea.onBeforeRender = function (...args) {
+    if (mirrorTick % MIRROR_EVERY !== 0) {
+      return;
+    }
+    mirrored.apply(this, args);
   };
 }
 
@@ -717,12 +766,25 @@ function patchedEnvironment({ background, patch: colour, radius, way }) {
   return target;
 }
 
+// The patched reflections, each baked the first time its weather is on show
+// rather than at every change of sun: a cube map and its blur pyramid for a
+// weather nobody has chosen is paid work, and at most one of them is in use.
+function patchedEnv(name) {
+  if (!patchedEnvs[name]) {
+    patchedEnvs[name] = patchedEnvironment(PATCHED_ENVS[name]);
+  }
+  return patchedEnvs[name];
+}
+
 // Puts the sun and the moon in the given directions and bakes each sky's
 // reflections for the ship's paint and glass.
 function setLights(sun, moon) {
   sunWay.copy(sun).normalize();
   moonWay.copy(moon).normalize();
   skyShader.material.uniforms.sunPosition.value.copy(sunWay);
+  // Let go of the reflection in use before the maps around it are thrown away;
+  // applyWeather at the end of this function takes up the new one.
+  scene.environment = null;
   // The day's reflections are baked from the sky whatever the weather on
   // show: by night the sky is hidden, and baked hidden they would be black.
   const skyScene = new THREE.Scene();
@@ -735,11 +797,11 @@ function setLights(sun, moon) {
   dayEnv = pmrem.fromScene(skyScene);
   scene.add(skyShader);
   skyShader.visible = shown;
-  Object.keys(PATCHED_ENVS).forEach((name) => {
-    if (patchedEnvs[name]) {
-      patchedEnvs[name].dispose();
-    }
-    patchedEnvs[name] = patchedEnvironment(PATCHED_ENVS[name]);
+  // What was baked belongs to the sun that has just moved, so it goes; the
+  // weather that needs one bakes it from the new light (see patchedEnv).
+  Object.keys(patchedEnvs).forEach((name) => {
+    patchedEnvs[name].dispose();
+    delete patchedEnvs[name];
   });
   night.moon.position.copy(moonWay).multiplyScalar(EXTENT * 0.45);
   night.moon.lookAt(0, 0, 0);
@@ -820,7 +882,7 @@ function applyWeather() {
   }
   scene.background = sky.dome ? new THREE.Color(sky.dome.horizon) : null;
   scene.fog = look.fog ? new THREE.FogExp2(look.fog.color, look.fog.density) : null;
-  scene.environment = (typeof sky.env === "number" ? flatEnvs[look.skyName] : sky.env === "day" ? dayEnv : patchedEnvs[sky.env]).texture;
+  scene.environment = (typeof sky.env === "number" ? flatEnvs[look.skyName] : sky.env === "day" ? dayEnv : patchedEnv(sky.env)).texture;
   scene.environmentIntensity = sky.envIntensity;
   renderer.toneMappingExposure = sky.exposure;
 
@@ -875,15 +937,18 @@ function applyWeather() {
       halo.material.opacity = 0.9 / Math.sqrt(look.halo);
     });
   }
+  // The glow is the pane's colour, so it goes through the pane's alpha: bright
+  // enough to read through a 42% pane (see GLASS_PANE).
   glass.forEach((material) => {
     material.emissive.set(look.lights ? 0xffb766 : 0x000000);
-    material.emissiveIntensity = look.lights ? 0.6 : 0;
+    material.emissiveIntensity = look.lights ? 1.4 : 0;
   });
 }
 
 // The model's glass, which glows warm at night: lit bridge and cabins.
 // Taken as the materials that transmit light, or are named glass ("kaca"
-// in frigate.glb).
+// in frigate.glb), which is what finds them before solidifyGlass turns them
+// into panes: lit either way.
 let glass = [];
 
 function findGlass(root) {
@@ -896,6 +961,32 @@ function findGlass(root) {
     });
   });
   return Array.from(found);
+}
+
+/* Transmissive glass costs a whole second drawing of the scene: three.js
+ * buckets a material by transmission > 0 and, while any such material is on
+ * show, draws the scene again into a transmission target for it to refract —
+ * every frame the hull is solid. On a software rasteriser that is far more
+ * than the effect is worth, so the glass becomes a pane that blends instead:
+ * dark marine glazing, with the sky's reflection off the environment to sell
+ * it. The panes keep the depth they write, so rain and snow behind one stay
+ * behind it. */
+const GLASS_PANE = { color: 0x0a1a22, opacity: 0.42, roughness: 0.08 };
+
+function solidifyGlass(root) {
+  root.traverse((node) => {
+    (Array.isArray(node.material) ? node.material : node.material ? [node.material] : []).forEach((material) => {
+      if (!(material.transmission > 0)) {
+        return;
+      }
+      // Crossing zero recompiles the material, so this runs once, at load.
+      material.transmission = 0;
+      material.color.setHex(GLASS_PANE.color);
+      material.opacity = GLASS_PANE.opacity;
+      material.transparent = true;
+      material.roughness = GLASS_PANE.roughness;
+    });
+  });
 }
 
 // Caps the fog on the ship's materials at SHIP_VEIL, so fog, rain and snow
@@ -963,7 +1054,7 @@ function flatEnvironment(color) {
 // own; near the lens and far off they fade, so the fall has depth rather
 // than noise. Hidden from the sea's mirror.
 const RAIN = {
-  count: 55000,
+  count: 20000,
   // The box round the camera (m): mostly above it, reaching down to the sea.
   width: 140,
   height: 80,
@@ -988,7 +1079,7 @@ const RAIN = {
   skyward: 0.3
 };
 const SNOW = {
-  count: 60000,
+  count: 22000,
   width: 120,
   height: 60,
   fall: 1.2,
@@ -1217,6 +1308,7 @@ function load(url) {
       holder.add(model);
       scene.add(rig);
       glass = findGlass(model);
+      solidifyGlass(model);
       veilLightly(model);
       applyWeather();
       hero = null;
@@ -1232,14 +1324,34 @@ function load(url) {
   return loading;
 }
 
+// Loads the model without showing it: the stage is not there to draw on yet, so
+// this is the fetch, the parse and the texture uploads and nothing else, which
+// is the part of the wait worth taking out of the open. The show that follows
+// finds the load done and starts at the framing. The url is the show's own
+// (see show), and a load that failed is retried by it rather than remembered.
+function preload(url) {
+  if (!renderer) {
+    return Promise.reject(new Error("mount() first"));
+  }
+  return load(url);
+}
+
 function size() {
   const w = host.clientWidth || 1;
   const h = host.clientHeight || 1;
-  renderer.setSize(w, h, false);
+  // The drawing buffer, not the stage: the canvas keeps the stage's CSS size
+  // either way, so the browser stretches the smaller picture up to it. Rounded
+  // rather than floored, so a stage measured while hidden still gets a canvas
+  // and not a zero-sized one. The camera's aspect stays the stage's, which
+  // differs from the buffer's by under a pixel.
+  renderer.setSize(Math.round(w * RENDER_SCALE), Math.round(h * RENDER_SCALE), false);
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.height = "100%";
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  // The streaks are as wide as so many CSS pixels, which is what the screen
+  // shows whatever the buffer's scale: the same thickness, in fewer of the
+  // smaller pixels under it rather than in fatter ones.
   [rain, snow].forEach((fall) => {
     if (fall) {
       fall.material.uniforms.pixel.value = (2 * Math.tan(deg(camera.fov) / 2)) / h;
@@ -2617,9 +2729,26 @@ function tick(now) {
     return;
   }
   frame = requestAnimationFrame(tick);
-  // The swell moves on real time, a long pause off screen aside.
+  // The camera answers the pointer on every callback: its inertia is decayed
+  // per call rather than per second, so gating it with the drawing would
+  // stretch a released drag to twice its length. While a flight is under way
+  // the camera is the flight's, not the controls'.
+  if (!flight) {
+    controls.update();
+  }
+  if (now - drawnAt < FRAME_MS) {
+    return;
+  }
+  drawnAt = now;
+  // The swell moves on real time, a long pause off screen aside: dt is the wall
+  // time since the frame that last drew, which is what keeps the cap from
+  // turning the picture into a slow one.
   const dt = Math.min(clock.getDelta(), 0.1);
   water.material.uniforms.time.value += dt;
+  // The mirror's hook is what usually sets the eye, and it only runs every
+  // MIRROR_EVERY-th frame: the glitter and the fresnel are the sea's shading
+  // rather than its reflection, so they are kept up to the frame here.
+  water.material.uniforms.eye.value.copy(camera.position);
   if (night.dome.visible) {
     const u = night.dome.material.uniforms;
     u.time.value = (u.time.value + dt) % 10000;
@@ -2634,11 +2763,8 @@ function tick(now) {
   });
   if (flight) {
     fly(now);
-  } else {
-    if (glide) {
-      glideStep(now);
-    }
-    controls.update();
+  } else if (glide) {
+    glideStep(now);
   }
   hoverStep();
   labelStep();
@@ -2648,6 +2774,9 @@ function tick(now) {
   seeing.position.y += seeing.position.length() * 0.3;
   seeing.position.add(controls.target);
   renderer.render(scene, camera);
+  // Counted after the drawing, so the frame that opens a show is the frame
+  // that draws the mirror (see show).
+  mirrorTick++;
 }
 
 // Shows the model at the url, loading it on the first call; resolves once
@@ -2658,12 +2787,22 @@ function show(url) {
   }
   return load(url).then(() => {
     size();
+    // The sea, the sky and every hull material are built here, while the
+    // picture is still behind its boot screen: a software rasteriser compiles a
+    // shader the first time it draws with it, and left to the first frame that
+    // work lands in the middle of the entrance. Before `enter()` rather than
+    // after it, because the entrance counts from the moment it is set off — a
+    // compile in front of that would eat the seconds it flies. What is hidden
+    // now is compiled with the rest, so a later change of weather is not a stop.
+    renderer.compile(scene, camera);
     if (!entered) {
       enter();
     }
     if (!running) {
       running = true;
       clock.getDelta();
+      // The first frame draws the mirror: the view, and maybe the ship, are new.
+      mirrorTick = 0;
       frame = requestAnimationFrame(tick);
     }
   });
@@ -2690,6 +2829,6 @@ function resize() {
   }
 }
 
-window.DsmShip = { mount, show, hide, resize, fit, setWeather, setHardware, setXray, setFilter, setInsets, select, highlightNetwork, focus, focusGroup, view };
+window.DsmShip = { mount, preload, show, hide, resize, fit, setWeather, setHardware, setXray, setFilter, setInsets, select, highlightNetwork, focus, focusGroup, view };
 window.dispatchEvent(new Event("dsm-ship-ready"));
 

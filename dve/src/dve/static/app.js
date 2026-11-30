@@ -2246,6 +2246,7 @@
     if (graphModel === model && graphDrawnMode === state.graphMode) {
       // Back on the card: the canvas may have been hidden while the window changed.
       DsmHierarchyGraph.resize();
+      preloadShipModel();
       return;
     }
     var graph = model.graph || {};
@@ -2263,6 +2264,8 @@
           el.graphLoading.hidden = true;
           // The new picture enters as a card does on a change of view.
           playIn(el.graphCanvas);
+          // On screen and idle: the time to fetch what the other picture needs.
+          preloadShipModel();
         })
         .catch(function (error) {
           el.graphLoading.hidden = true;
@@ -2407,6 +2410,36 @@
           setMessage("graph", "error", error && error.message ? error.message : String(error));
         });
     }, 30);
+  }
+
+  /* The ship model, fetched and parsed while the browser is idle instead of
+   * when the 3D view is opened: 13 MB of hull, and otherwise the wait is the
+   * user's. Only for those who use that picture — the form they left the
+   * hardware view in, kept between sessions — and only once the 2D picture is
+   * on screen, since the layout it would compete with is the one they are
+   * looking at. A load that fails here is retried by the show, as ever. */
+  var preloadedSrc = "";
+  function preloadShipModel() {
+    var src = el.graph3d.getAttribute("data-src");
+    if (state.hwView !== "3d" || !src || src === preloadedSrc) {
+      return;
+    }
+    preloadedSrc = src;
+    var idle =
+      window.requestIdleCallback ||
+      function (work) {
+        return setTimeout(work, 1500);
+      };
+    idle(function () {
+      whenShip()
+        .then(function (ship) {
+          // Mounting is not showing: the stage is hidden, so nothing is
+          // measured or drawn, which is the point of doing it this early.
+          ship.mount(el.graph3d);
+          return ship.preload(src);
+        })
+        .catch(function () {});
+    });
   }
 
   // The model's hardware for the ship, from the 2D picture's index: the

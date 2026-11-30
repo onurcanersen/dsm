@@ -56,6 +56,8 @@ from dve.domain.selection import Selection
 logger = logging.getLogger(__name__)
 
 _CREDENTIALS = ("username", "password")
+# A month, for the ship model and the vendored three.js (see keep_pinned_static).
+_STATIC_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 _CONNECT_FIELDS = ("connection_address", "username", "password")
 _FALLBACK_FIELD = "fallback_connection_address"
 """The optional second address of a connect body; absent keeps the one dve.ini
@@ -393,6 +395,17 @@ def create_app(runtime: Runtime | None = None) -> Flask:
             return _error(str(exc), 502)
         # `now` lets the client measure elapsed time against the server's clock.
         return jsonify({**status.to_dict(), "lines": lines, "now": time.time()})
+
+    # The ship model and the vendored libraries are kept as the browser has
+    # them. Neither can go stale under its url: a different ship model arrives
+    # under a different file name, and the vendored three.js is replaced whole.
+    # Everything else — the app's own scripts, stylesheet and fonts — is left to
+    # Flask's revalidation, because that is what changes under the same url.
+    @app.after_request
+    def keep_pinned_static(response):
+        if request.path.startswith(("/static/models/", "/static/vendor/")):
+            response.headers["Cache-Control"] = f"public, max-age={_STATIC_MAX_AGE_SECONDS}"
+        return response
 
     return app
 

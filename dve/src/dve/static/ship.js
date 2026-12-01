@@ -2142,14 +2142,6 @@ function buildHardware() {
     cable([at(max + runOut, lane.across, lane.y), at(min - runOut, lane.across, lane.y)], networkId, null);
   });
 
-  // Drawn after the x-ray hull, in front of it: the hull's glass writes no
-  // depth, so the kit still hides behind nothing of it, and its colours are
-  // its own rather than seen through the hull's tint. Transparent (at their
-  // own opacity) so the renderer draws them in the same pass as the hull,
-  // which renderOrder then puts them after.
-  Object.values(materials).forEach((material) => (material.transparent = true));
-  group.traverse((object) => (object.renderOrder = 1));
-
   // Rides with the ship, offset as the model is (see heroView).
   group.position.copy(model.position);
   holder.add(group);

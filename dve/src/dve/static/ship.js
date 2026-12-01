@@ -1803,7 +1803,7 @@ let xray = true;
 let xrayMaterial = null;
 // The x-ray by day (see xrayLook): the glass's tint where it faces the camera
 // and its rim where it turns away, how opaque each is, and the edge lines.
-const XRAY_DAY = { tint: 0x0a2a48, rim: 0x2fb4ff, face: 0.05, side: 0.4, line: 0x1a8fd6, lineOpacity: 0.35 };
+const XRAY_DAY = { tint: 0x0a2a48, rim: 0x2fb4ff, face: 0.18, side: 0.65, line: 0x1a8fd6, lineOpacity: 0.5 };
 const hullMaterials = new Map();
 let xrayEdges = null;
 // The picked node and network, the one under the pointer, the pointer's

@@ -49,9 +49,10 @@
  * below. Built with fontTools from
  * https://cdn.jsdelivr.net/npm/lucide-static@1.43.0/font/lucide.woff2:
  * pyftsubset lucide.woff2 --unicodes=U+e049,... --flavor=woff2 --output-file=lucide-subset.woff2
- * (37 glyphs at present; the graph stage uses the ship, layers, boxes,
+ * (38 glyphs at present; the graph stage uses the ship, layers, boxes,
  * box, cpu, server, radio, mail and library ones, network for the
- * hardware view's buses and monitor for its console nodes)
+ * hardware view's buses, monitor for its console nodes and rotate-3d
+ * for the 3D view's orbit)
  */
 @font-face {
   font-family: lucide;
@@ -157,6 +158,9 @@
 }
 .lucide-rocket::before {
   content: "\e286";
+}
+.lucide-rotate-3d::before {
+  content: "\e2ea";
 }
 .lucide-rotate-ccw-clock::before {
   content: "\e1f5";

@@ -3952,41 +3952,31 @@ body .mpanel--glass .mpanel__blur::before {
   position: absolute;
   top: 0;
   left: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: .6rem;
-  padding: .3rem .8rem;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  background-color: rgba(3, 18, 28, 0.78);
-  color: var(--cyan);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #e8f7ff;
   font-family: Orbitron, Barlow, sans-serif;
-  font-size: var(--fs-label);
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: var(--ls-label);
   text-transform: uppercase;
   white-space: nowrap;
+  /* No box behind the name: a soft dark halo keeps it legible on the sky,
+   * the sea and the hull alike. */
+  text-shadow: 0 0 3px rgba(0, 10, 20, .9), 0 0 8px rgba(0, 10, 20, .7);
   cursor: pointer;
   pointer-events: auto;
-  transition: opacity var(--t), border-color var(--t), color var(--t);
+  transition: opacity var(--t), color var(--t);
   will-change: transform;
 }
 
 .ship__label:hover {
-  border-color: var(--cyan-dim);
-  color: #ffffff;
-}
-
-.ship__label-count {
-  font-family: Barlow, sans-serif;
-  font-weight: 400;
-  letter-spacing: var(--ls-text);
-  color: var(--muted);
+  color: var(--cyan);
 }
 
 .ship__label--lit {
-  border-color: var(--mark-dim);
   color: var(--mark);
 }
 

@@ -2180,15 +2180,9 @@ function makeLabels() {
     label.type = "button";
     label.className = "ship__label";
     label.setAttribute("data-group", room.name);
-    label.title = "Fly to " + (room.name || "Ungrouped");
-    const name = document.createElement("span");
-    name.className = "ship__label-name";
-    name.textContent = room.name || "Ungrouped";
-    const count = document.createElement("span");
-    count.className = "ship__label-count";
-    count.textContent = String(room.count);
-    label.appendChild(name);
-    label.appendChild(count);
+    // Just the name on the picture; the count is in its tooltip.
+    label.title = "Fly to " + (room.name || "Ungrouped") + " (" + room.count + (room.count === 1 ? " node)" : " nodes)");
+    label.textContent = room.name || "Ungrouped";
     labelLayer.appendChild(label);
     room.label = label;
     room.size = null;

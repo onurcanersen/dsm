@@ -152,6 +152,10 @@
     // explorer itself open.
     shipSections: { networks: true, groups: true },
     shipExplorer: true,
+    // The 2D views' search panel, built as the explorer is: its sections
+    // open (by key; a section not listed is open), and the panel open.
+    searchSections: {},
+    searchOpen: true,
     // The 3D ship's weather: "day" or "night", a WEATHERS key and a SEAS
     // key (the one picked; a weather may hold the sea to another).
     timeOfDay: "day",
@@ -429,6 +433,13 @@
     var sections = saved.ship_sections || {};
     state.shipSections = { networks: sections.networks !== false, groups: sections.groups !== false };
     state.shipExplorer = saved.ship_explorer !== false;
+    state.searchSections = {};
+    Object.keys(saved.search_sections || {}).forEach(function (key) {
+      if (saved.search_sections[key] === false) {
+        state.searchSections[key] = false;
+      }
+    });
+    state.searchOpen = saved.search_open !== false;
     var old = OLD_WEATHERS[saved.weather];
     var time = saved.time_of_day || (old && old.time);
     state.timeOfDay = TIME_TITLES[time] ? time : "day";
@@ -522,6 +533,8 @@
         sea_state: state.sea,
         ship_sections: state.shipSections,
         ship_explorer: state.shipExplorer,
+        search_sections: state.searchSections,
+        search_open: state.searchOpen,
         candidates: candidateList()
       })
     );
@@ -2279,11 +2292,28 @@
   function renderGraphMode() {
     renderGraphTitle();
     el.graphSearch.setAttribute("data-mode", state.graphMode);
+    var input = el.graphSearch.querySelector("input");
+    input.placeholder = state.graphMode === "hw" ? "Search hardware" : "Search software";
+    input.setAttribute("aria-label", state.graphMode === "hw" ? "Search the hardware" : "Search the system hierarchy");
+    renderSearchFolds();
     var three = shows3d();
     el.viewGraph.setAttribute("data-hwview", three ? "3d" : "2d");
     el.graph3d.hidden = !three;
     el.graphSide.hidden = !three;
     renderShipFolds();
+  }
+
+  // The 2D search panel's folds as state has them, as the explorer's.
+  function renderSearchFolds() {
+    var fold = el.graphSearch.querySelector(".gsearch__fold");
+    el.graphSearch.setAttribute("data-folded", state.searchOpen ? "false" : "true");
+    fold.setAttribute("aria-expanded", state.searchOpen ? "true" : "false");
+    fold.title = state.searchOpen ? "Fold the search" : "Open the search";
+    Array.prototype.forEach.call(el.graphSearch.querySelectorAll("[data-section-toggle]"), function (bar) {
+      var open = state.searchSections[bar.getAttribute("data-section-toggle")] !== false;
+      bar.setAttribute("aria-expanded", open ? "true" : "false");
+      bar.parentNode.setAttribute("data-open", open ? "true" : "false");
+    });
   }
 
   // The panels' folds as state has them: each section, and the explorer.
@@ -3063,6 +3093,28 @@
           state.shipSections[key] = state.shipSections[key] === false;
         });
       }
+    });
+    // The 2D search panel folds as the explorer does, and is remembered so.
+    el.graphSearch.addEventListener("click", function (event) {
+      var target = event.target.closest ? event.target : null;
+      if (!target) {
+        return;
+      }
+      var bar = target.closest("[data-section-toggle]");
+      if (target.closest(".gsearch__fold")) {
+        state.searchOpen = !state.searchOpen;
+      } else if (bar) {
+        var key = bar.getAttribute("data-section-toggle");
+        if (state.searchSections[key] === false) {
+          delete state.searchSections[key];
+        } else {
+          state.searchSections[key] = false;
+        }
+      } else {
+        return;
+      }
+      renderSearchFolds();
+      saveUserState();
     });
     // The panels' sizes move the gap the ship is framed in.
     if (window.ResizeObserver) {

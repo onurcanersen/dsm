@@ -2599,18 +2599,18 @@ body.body--graph::before {
   color: var(--muted);
 }
 
-/* The search panel (req 43) in the stage's top right corner: the model
-   deck's panel (.mpanel: rim, radius, brackets, frosted fill) without a
-   bar, the field being its head; in its body the type chips and the
-   hardware view's filters as titled rows of pill chips, the match count,
-   and the results as rows in the file list's hand. One build in both
-   views: the hardware view only adds its filter rows. */
+/* The search panel (req 43) in the stage's top right corner, built as the
+   3D view's explorer is (.explorer3d): a bar naming the view that folds the
+   panel, the search in the filter bar, then the type chips and the hardware
+   view's filters in sections whose bars fold their chips, the match count,
+   and the results as rows in the file list's hand. One build in both 2D
+   views: the hardware view only swaps its sections in. */
 .gsearch {
   position: fixed;
   top: 8.8rem;
   right: 2.4rem;
   z-index: 5;
-  width: 30rem;
+  width: 26rem;
   /* Stops short of the stage's bottom edge. */
   max-height: calc(100vh - 8.8rem - 1.6rem);
   margin: 0;
@@ -2648,46 +2648,7 @@ body.body--graph::before {
   }
 }
 
-/* The body stacks the field, the chip rows and the results; only the
-   results scroll, running to the panel's edges. */
-.gsearch__body {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.4rem;
-  border-radius: calc(var(--r-card) - 2px);
-  overflow: hidden;
-}
-
-/* The form's field, with the clear button at its end. */
-.gsearch__field {
-  flex: none;
-  margin: 0;
-}
-
-.gsearch__field input {
-  padding: .8rem 1.2rem .8rem 0;
-}
-
-.gsearch__clear {
-  flex: none;
-  display: flex;
-  align-items: center;
-  padding: 0 1rem;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--icon-sm);
-  line-height: 1;
-  cursor: pointer;
-  transition: color var(--t);
-}
-
-.gsearch__clear:hover {
-  color: var(--cyan);
-}
-
+/* The clear button at the search's end, as the explorer's. */
 .gsearch__clear[hidden] {
   display: none;
 }
@@ -2710,13 +2671,12 @@ body.body--graph::before {
   display: none;
 }
 
-/* A titled row of chips: in the hardware view, one per filter set
-   (networks, node groups). */
+/* The filter sections: the software view's type chips, or one per filter
+   set in the hardware view (networks, node groups). */
 .gfilter {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
 }
 
 .gfilter[hidden],
@@ -2728,21 +2688,14 @@ body.body--graph::before {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: .5rem;
 }
 
-.gfilter__title {
-  font-size: var(--fs-label);
-  font-weight: 600;
-  letter-spacing: var(--ls-label);
-  text-transform: uppercase;
-  color: var(--cyan);
-}
-
+/* A section's chips, inset under its bar. */
 .gfilter__chips {
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
+  padding: 1rem 1.2rem 1.2rem;
 }
 
 /* A chip: the page's pill (.chip), pressed in its hue (--bus: a network's
@@ -2814,15 +2767,28 @@ body.body--graph::before {
   opacity: .9;
 }
 
-/* A row title's tally: the sum of its chips', set off like a chip's. */
+/* A section bar's tally, the sum of its chips': the bar's count, at its
+   far end before the chevron (graph.js appends it last). */
 .gfilter__title .gfilter__tally {
-  margin-left: .5rem;
+  order: 1;
+  margin-left: auto;
+  font-family: Barlow, sans-serif;
+  font-size: var(--fs-info);
+  font-weight: 400;
+  letter-spacing: var(--ls-text);
+  color: var(--muted);
+  opacity: 1;
+}
+
+.gfilter__title .explorer3d__chevron {
+  order: 2;
 }
 
 /* The match count under the chips. */
 .gsearch__count {
   flex: none;
   margin: 0;
+  padding: .8rem 1.2rem;
   font-size: var(--fs-info);
   letter-spacing: var(--ls-text);
   color: rgba(255, 255, 255, 0.8);
@@ -2834,11 +2800,11 @@ body.body--graph::before {
 
 /* Only the results scroll; they run to the panel's edges, under the rows'
    hairlines, down to the body's rounded bottom through its padding. */
+/* The results run on under the sections, in the panel's one scroll. */
 .gsearch__results {
-  flex: 1 1 auto;
-  min-height: 0;
-  margin: .2rem -1.4rem -1.4rem;
-  overflow-y: auto;
+  flex: none;
+  margin: 0;
+  overflow: visible;
 }
 
 .gsearch__results[hidden] {
@@ -3589,8 +3555,7 @@ body.body--graph::before {
 .console:focus-visible,
 .field:focus-within,
 .picker__control:focus-within,
-.units:focus-within,
-.gsearch__field:focus-within {
+.units:focus-within {
   outline: none;
   box-shadow: var(--glow-cyan);
 }

@@ -2334,6 +2334,18 @@
       });
       setTally(row.querySelector(".gfilter__title"), sum);
     });
+    if (mode === "sw") {
+      setTotal(tree ? plural(tree.index.length, "item") : "");
+    }
+  }
+
+  // The panel bar's count: the software view's search entries, the hardware
+  // view's nodes.
+  function setTotal(text) {
+    var total = el.panel && el.panel.querySelector(".gsearch__total");
+    if (total) {
+      total.textContent = text;
+    }
   }
 
   function setTally(host, count, word) {
@@ -2672,6 +2684,7 @@
     // Each row's title counts its chips: the model's networks, its groups.
     setTally(networks.parentNode.querySelector(".gfilter__title"), networks.childNodes.length, "network");
     setTally(groups.parentNode.querySelector(".gfilter__title"), groups.childNodes.length, "group");
+    setTotal(plural(Object.keys(index.nodes).length, "node"));
     networks.parentNode.hidden = !networks.childNodes.length;
     groups.parentNode.hidden = !groups.childNodes.length;
     markFilters(!!(networks.childNodes.length || groups.childNodes.length));

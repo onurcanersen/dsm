@@ -540,11 +540,23 @@
                  and lights it (req 43). Its filters are marked off until
                  graph.js makes the chips, which is also when it takes its
                  corner brackets (see .gsearch in the stylesheet). -->
-            <div class="gsearch mpanel" id="graph-search" data-filters="off" hidden>
+            <div class="gsearch explorer3d mpanel mpanel--glass" id="graph-search" data-filters="off" hidden>
               <div class="mpanel__blur"></div>
               <div class="mpanel__corners"></div>
-              <div class="mpanel__body gsearch__body">
-                <label class="field gsearch__field">
+              <!-- The 3D explorer's build (#ship-search): a bar naming the
+                   view, which folds the panel; the search in the units
+                   screen's filter bar; then the filters as sections whose
+                   bars fold their chips. -->
+              <div class="mpanel__bar">
+                <i class="lucide lucide-file-code" data-mode="sw"></i><span data-mode="sw">Software</span>
+                <i class="lucide lucide-ship" data-mode="hw"></i><span data-mode="hw">Hardware</span>
+                <span class="mpanel__count gsearch__total"></span>
+                <button type="button" class="linkbtn panel3d__fold gsearch__fold" aria-expanded="true" aria-controls="graph-search-body" title="Fold the search">
+                  <i class="lucide lucide-chevron-down"></i>
+                </button>
+              </div>
+              <div class="explorer3d__body gsearch__body" id="graph-search-body">
+                <label class="units__search explorer3d__search gsearch__field">
                   <i class="lucide lucide-search"></i>
                   <input
                     type="text"
@@ -555,62 +567,64 @@
                     autocapitalize="none"
                     spellcheck="false"
                   />
-                  <button type="button" class="gsearch__clear" aria-label="Clear" title="Clear" hidden>
+                  <button type="button" class="linkbtn gsearch__clear" aria-label="Clear" title="Clear" hidden>
                     <i class="lucide lucide-x"></i>
                   </button>
                 </label>
-                <!-- The software view's search filters, in titled rows like the
-                     hardware view's: the hierarchy levels top down, the
-                     entities a CSU relates to in the alphabet their labels
-                     spell, and the relation cards in the order a CSU lists
-                     them. They narrow the search, never the picture. -->
-                <div class="gfilter" data-mode="sw">
-                  <div class="gfilter__row">
-                    <span class="gfilter__title">Hierarchy</span>
-                    <div class="gsearch__chips gfilter__chips" aria-label="Filter by hierarchy level">
-                      <button type="button" class="gsearch__chip" data-type="csms" aria-pressed="false">CSMS</button>
-                      <button type="button" class="gsearch__chip" data-type="css" aria-pressed="false">CSS</button>
-                      <button type="button" class="gsearch__chip" data-type="csci" aria-pressed="false">CSCI</button>
-                      <button type="button" class="gsearch__chip" data-type="csc" aria-pressed="false">CSC</button>
-                      <button type="button" class="gsearch__chip" data-type="csu" aria-pressed="false">CSU</button>
-                    </div>
+                <div class="mpanel__body explorer3d__scroll gsearch__scroll">
+                  <!-- The software view's search filters, in titled rows like the
+                       hardware view's: the hierarchy levels top down, the
+                       entities a CSU relates to in the alphabet their labels
+                       spell, and the relation cards in the order a CSU lists
+                       them. They narrow the search, never the picture. -->
+                  <div class="gfilter" data-mode="sw">
+                    <section class="gfilter__row explorer3d__section" data-section="hierarchy">
+                      <button type="button" class="mpanel__bar explorer3d__bar gfilter__title" data-section-toggle="hierarchy" aria-expanded="true"><i class="lucide lucide-layers"></i>Hierarchy<i class="lucide lucide-chevron-down explorer3d__chevron"></i></button>
+                      <div class="gsearch__chips gfilter__chips explorer3d__rows" aria-label="Filter by hierarchy level">
+                        <button type="button" class="gsearch__chip" data-type="csms" aria-pressed="false">CSMS</button>
+                        <button type="button" class="gsearch__chip" data-type="css" aria-pressed="false">CSS</button>
+                        <button type="button" class="gsearch__chip" data-type="csci" aria-pressed="false">CSCI</button>
+                        <button type="button" class="gsearch__chip" data-type="csc" aria-pressed="false">CSC</button>
+                        <button type="button" class="gsearch__chip" data-type="csu" aria-pressed="false">CSU</button>
+                      </div>
+                    </section>
+                    <section class="gfilter__row explorer3d__section" data-section="entities">
+                      <button type="button" class="mpanel__bar explorer3d__bar gfilter__title" data-section-toggle="entities" aria-expanded="true"><i class="lucide lucide-package"></i>Entities<i class="lucide lucide-chevron-down explorer3d__chevron"></i></button>
+                      <div class="gsearch__chips gfilter__chips explorer3d__rows" aria-label="Filter by entity">
+                        <button type="button" class="gsearch__chip" data-type="lib" aria-pressed="false">Library</button>
+                        <button type="button" class="gsearch__chip" data-type="message" aria-pressed="false">Message</button>
+                        <button type="button" class="gsearch__chip" data-type="node" aria-pressed="false">Node</button>
+                        <button type="button" class="gsearch__chip" data-type="topic" aria-pressed="false">Topic</button>
+                      </div>
+                    </section>
+                    <section class="gfilter__row explorer3d__section" data-section="relations">
+                      <button type="button" class="mpanel__bar explorer3d__bar gfilter__title" data-section-toggle="relations" aria-expanded="true"><i class="lucide lucide-git-fork"></i>Relations<i class="lucide lucide-chevron-down explorer3d__chevron"></i></button>
+                      <div class="gsearch__chips gfilter__chips explorer3d__rows" aria-label="Filter by relation">
+                        <button type="button" class="gsearch__chip" data-type="runs_on" aria-pressed="false">Runs on</button>
+                        <button type="button" class="gsearch__chip" data-type="publishes_to" aria-pressed="false">Pub to</button>
+                        <button type="button" class="gsearch__chip" data-type="subscribes_to" aria-pressed="false">Sub to</button>
+                        <button type="button" class="gsearch__chip" data-type="sends" aria-pressed="false">Sends</button>
+                        <button type="button" class="gsearch__chip" data-type="receives" aria-pressed="false">Receives</button>
+                        <button type="button" class="gsearch__chip" data-type="uses" aria-pressed="false">Uses</button>
+                      </div>
+                    </section>
                   </div>
-                  <div class="gfilter__row">
-                    <span class="gfilter__title">Entities</span>
-                    <div class="gsearch__chips gfilter__chips" aria-label="Filter by entity">
-                      <button type="button" class="gsearch__chip" data-type="lib" aria-pressed="false">Library</button>
-                      <button type="button" class="gsearch__chip" data-type="message" aria-pressed="false">Message</button>
-                      <button type="button" class="gsearch__chip" data-type="node" aria-pressed="false">Node</button>
-                      <button type="button" class="gsearch__chip" data-type="topic" aria-pressed="false">Topic</button>
-                    </div>
+                  <!-- The hardware view's filters: a chip per network and per
+                       node group, each pressed while its item is on the picture,
+                       filled by graph.js for each model. -->
+                  <div class="gfilter" data-mode="hw" hidden>
+                    <section hidden class="gfilter__row explorer3d__section" data-section="networks">
+                      <button type="button" class="mpanel__bar explorer3d__bar gfilter__title" data-section-toggle="networks" aria-expanded="true"><i class="lucide lucide-network"></i>Networks<i class="lucide lucide-chevron-down explorer3d__chevron"></i></button>
+                      <div class="gfilter__chips explorer3d__rows" data-filter="networks" aria-label="Networks: light one, or hide it with its eye"></div>
+                    </section>
+                    <section hidden class="gfilter__row explorer3d__section" data-section="groups">
+                      <button type="button" class="mpanel__bar explorer3d__bar gfilter__title" data-section-toggle="groups" aria-expanded="true"><i class="lucide lucide-boxes"></i>Groups<i class="lucide lucide-chevron-down explorer3d__chevron"></i></button>
+                      <div class="gfilter__chips explorer3d__rows" data-filter="groups" aria-label="Open node groups"></div>
+                    </section>
                   </div>
-                  <div class="gfilter__row">
-                    <span class="gfilter__title">Relations</span>
-                    <div class="gsearch__chips gfilter__chips" aria-label="Filter by relation">
-                      <button type="button" class="gsearch__chip" data-type="runs_on" aria-pressed="false">Runs on</button>
-                      <button type="button" class="gsearch__chip" data-type="publishes_to" aria-pressed="false">Pub to</button>
-                      <button type="button" class="gsearch__chip" data-type="subscribes_to" aria-pressed="false">Sub to</button>
-                      <button type="button" class="gsearch__chip" data-type="sends" aria-pressed="false">Sends</button>
-                      <button type="button" class="gsearch__chip" data-type="receives" aria-pressed="false">Receives</button>
-                      <button type="button" class="gsearch__chip" data-type="uses" aria-pressed="false">Uses</button>
-                    </div>
-                  </div>
+                  <p class="gsearch__count" role="status" hidden></p>
+                  <div class="gsearch__results" id="graph-search-results" role="listbox" hidden></div>
                 </div>
-                <!-- The hardware view's filters: a chip per network and per
-                     node group, each pressed while its item is on the picture,
-                     filled by graph.js for each model. -->
-                <div class="gfilter" data-mode="hw" hidden>
-                  <div class="gfilter__row" hidden>
-                    <span class="gfilter__title">Networks</span>
-                    <div class="gfilter__chips" data-filter="networks" aria-label="Networks: light one, or hide it with its eye"></div>
-                  </div>
-                  <div class="gfilter__row" hidden>
-                    <span class="gfilter__title">Groups</span>
-                    <div class="gfilter__chips" data-filter="groups" aria-label="Open node groups"></div>
-                  </div>
-                </div>
-                <p class="gsearch__count" role="status" hidden></p>
-                <div class="gsearch__results" id="graph-search-results" role="listbox" hidden></div>
               </div>
             </div>
 

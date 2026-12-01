@@ -2199,6 +2199,10 @@ function makeLabels() {
 }
 
 const labelPoint = new THREE.Vector3();
+// The clear space kept between two names, in CSS pixels: the bare names sit
+// close enough to touch, and touching ones would read as one run of words
+// and blink as the camera moves them in and out of contact.
+const LABEL_GAP = { x: 14, y: 4 };
 
 function labelStep() {
   if (!labelLayer) {
@@ -2232,7 +2236,9 @@ function labelStep() {
         room.size = { w: label.offsetWidth, h: label.offsetHeight };
       }
       const box = { l: x - room.size.w / 2, r: x + room.size.w / 2, t: y - room.size.h, b: y };
-      const clash = placed.some((other) => box.l < other.r && box.r > other.l && box.t < other.b && box.b > other.t);
+      const clash = placed.some(
+        (other) => box.l < other.r + LABEL_GAP.x && box.r > other.l - LABEL_GAP.x && box.t < other.b + LABEL_GAP.y && box.b > other.t - LABEL_GAP.y
+      );
       label.hidden = clash;
       if (!clash) {
         placed.push(box);
@@ -2354,6 +2360,7 @@ function approach(goal, reach) {
 // scale), so a turn from one side to the top never cuts through the hull.
 function glideTo(to, ms) {
   flight = null;
+  settle();
   if (reducedMotion.matches) {
     controls.target.copy(to.target);
     camera.position.copy(to.position);
@@ -2370,6 +2377,21 @@ function glideTo(to, ms) {
 
 const glideOrbit = new THREE.Spherical();
 
+// Drops what the controls would still carry the camera by: a drag's inertia
+// and the orbit's turn, both damped over many frames after they stop. Left
+// in, they pull against a glide and nudge the camera on once it lands.
+function settle() {
+  if (controls._sphericalDelta) {
+    controls._sphericalDelta.set(0, 0, 0);
+  }
+  if (controls._panOffset) {
+    controls._panOffset.set(0, 0, 0);
+  }
+  if (typeof controls._scale === "number") {
+    controls._scale = 1;
+  }
+}
+
 function glideStep(now) {
   const k = Math.min((now - glide.start) / glide.ms, 1);
   const e = easeInOut(k);
@@ -2377,6 +2399,8 @@ function glideStep(now) {
   controls.target.lerpVectors(glide.from.target, glide.to.target, e);
   glideOrbit.set(a.radius * Math.pow(b.radius / a.radius, e), a.phi + (b.phi - a.phi) * e, a.theta + glide.turn * e);
   camera.position.setFromSpherical(glideOrbit).add(controls.target);
+  // Aimed here, the controls being idle while the glide has the camera.
+  camera.lookAt(controls.target);
   if (k === 1) {
     glide = null;
   }
@@ -2784,13 +2808,14 @@ function tick(now) {
   frame = requestAnimationFrame(tick);
   // The camera answers the pointer on every callback: its inertia is decayed
   // per call rather than per second, so gating it with the drawing would
-  // stretch a released drag to twice its length. While a flight is under way
-  // the camera is the flight's, not the controls'.
-  // The orbit's turn goes on real seconds (a long gap counts as a short one),
-  // so it keeps its pace whatever the display's rate.
+  // stretch a released drag to twice its length. While a flight or a glide is
+  // under way the camera is theirs, not the controls' (a glide starts by
+  // clearing the controls' momentum, see settle). The orbit's turn goes on
+  // real seconds (a long gap counts as a short one), so it keeps its pace
+  // whatever the display's rate.
   const step = tickedAt === null ? 0 : Math.min((now - tickedAt) / 1000, 0.1);
   tickedAt = now;
-  if (!flight) {
+  if (!flight && !glide) {
     controls.update(step);
   }
   if (now - drawnAt < FRAME_MS) {
@@ -2824,13 +2849,16 @@ function tick(now) {
     glideStep(now);
   }
   hoverStep();
-  labelStep();
   // The seeing light shines from a little above the camera onto what it looks at.
   seeing.target.position.copy(controls.target);
   seeing.position.copy(camera.position).sub(controls.target);
   seeing.position.y += seeing.position.length() * 0.3;
   seeing.position.add(controls.target);
   renderer.render(scene, camera);
+  // The names after the drawing: it brings the camera's and the ship's
+  // matrices up to this frame, so the names sit on the picture just drawn
+  // rather than on the frame before it (a lag a pan or a glide shows).
+  labelStep();
   // Counted after the drawing, so the frame that opens a show is the frame
   // that draws the mirror (see show).
   mirrorTick++;

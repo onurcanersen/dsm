@@ -19,12 +19,12 @@
  * The model's hardware rides inside the hull (see setHardware), seen
  * through it while the x-ray is on (setXray); a click on a node's kit picks
  * it and says so with a "dsm-ship-select" event. */
-import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { Sky } from "three/addons/objects/Sky.js";
-import { Water } from "three/addons/objects/Water.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import * as THREE from "./vendor/three/three.module.min.js";
+import { GLTFLoader } from "./vendor/three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "./vendor/three/addons/controls/OrbitControls.js";
+import { Sky } from "./vendor/three/addons/objects/Sky.js";
+import { Water } from "./vendor/three/addons/objects/Water.js";
+import { mergeGeometries } from "./vendor/three/addons/utils/BufferGeometryUtils.js";
 
 const deg = THREE.MathUtils.degToRad;
 

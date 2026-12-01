@@ -1,3 +1,5 @@
+// DSM: 'three' imported by relative path rather than through an import map,
+// which browsers before Chrome 89, Firefox 108 and Safari 16.4 lack.
 import {
 	Controls,
 	MOUSE,
@@ -9,7 +11,7 @@ import {
 	Plane,
 	Ray,
 	MathUtils
-} from 'three';
+} from '../../three.module.min.js';
 
 // OrbitControls performs orbiting, dollying (zooming), and panning.
 // Unlike TrackballControls, it maintains the "up" direction object.up (+Y by default).

@@ -1,3 +1,5 @@
+// DSM: 'three' imported by relative path rather than through an import map,
+// which browsers before Chrome 89, Firefox 108 and Safari 16.4 lack.
 import {
 	AnimationClip,
 	Bone,
@@ -64,7 +66,7 @@ import {
 	VectorKeyframeTrack,
 	SRGBColorSpace,
 	InstancedBufferAttribute
-} from 'three';
+} from '../../three.module.min.js';
 import { toTrianglesDrawMode } from '../utils/BufferGeometryUtils.js';
 
 class GLTFLoader extends Loader {

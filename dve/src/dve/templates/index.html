@@ -849,6 +849,11 @@
     <script src="{{ url_for('static', filename='vendor/g6.min.js') }}"></script>
     <script src="{{ url_for('static', filename='graph.js') }}"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
+    <!-- ship.js and the vendored three.js add-ons import three by relative
+         path, as browsers before Chrome 89, Firefox 108 and Safari 16.4 have
+         no import maps (they skip this script). The map stays for add-ons a
+         browser cached before then, which import the bare "three": the
+         vendor files are cached for a month (api.py keep_pinned_static). -->
     <script type="importmap">
       {
         "imports": {

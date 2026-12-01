@@ -1,3 +1,5 @@
+// DSM: 'three' imported by relative path rather than through an import map,
+// which browsers before Chrome 89, Firefox 108 and Safari 16.4 lack.
 import {
 	Color,
 	FrontSide,
@@ -11,7 +13,7 @@ import {
 	Vector3,
 	Vector4,
 	WebGLRenderTarget
-} from 'three';
+} from '../../three.module.min.js';
 
 /**
  * Work based on :

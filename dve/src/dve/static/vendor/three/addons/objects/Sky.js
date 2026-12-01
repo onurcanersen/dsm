@@ -1,3 +1,5 @@
+// DSM: 'three' imported by relative path rather than through an import map,
+// which browsers before Chrome 89, Firefox 108 and Safari 16.4 lack.
 import {
 	BackSide,
 	BoxGeometry,
@@ -5,7 +7,7 @@ import {
 	ShaderMaterial,
 	UniformsUtils,
 	Vector3
-} from 'three';
+} from '../../three.module.min.js';
 
 /**
  * Based on "A Practical Analytic Model for Daylight"

@@ -1,3 +1,5 @@
+// DSM: 'three' imported by relative path rather than through an import map,
+// which browsers before Chrome 89, Firefox 108 and Safari 16.4 lack.
 import {
 	BufferAttribute,
 	BufferGeometry,
@@ -9,7 +11,7 @@ import {
 	TriangleStripDrawMode,
 	TrianglesDrawMode,
 	Vector3,
-} from 'three';
+} from '../../three.module.min.js';
 
 function computeMikkTSpaceTangents( geometry, MikkTSpace, negateSign = true ) {
 

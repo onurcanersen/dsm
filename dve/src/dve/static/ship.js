@@ -1988,12 +1988,20 @@ function buildHardware() {
   });
   const names = Array.from(groups.keys()).sort((a, b) => (a === "") - (b === "") || (a < b ? -1 : a > b ? 1 : 0));
   const rows = names.map((name) => Math.ceil(groups.get(name).length / columns));
-  // The rows at their pitch, the compartments spread over the room left
-  // (up to a few bulkheads' worth apart); all squeezed if they overrun.
+  // Only the compartments on show are laid out (see setFilter): a hidden one
+  // takes no room, so those left spread over the hull instead of keeping its
+  // gap. It is still built, unseen, where the next one starts.
+  const laid = names.filter((name) => !hidden.groups.has(name));
+  const shownCount = laid.length || names.length;
+  const shownRows = names.reduce((sum, name, g) => sum + (laid.length && !laid.includes(name) ? 0 : rows[g]), 0);
+  // The rows at their pitch, the compartments spread over the room left (up
+  // to a few bulkheads' worth apart, more as fewer are shown, so a handful
+  // reach along the hull); all squeezed if they overrun.
   const room = fore - aft;
-  const rowLength = rows.reduce((sum, n) => sum + n * KIT.along, 0);
-  const spread = names.length > 1 ? Math.min(Math.max((room - rowLength) / (names.length - 1), KIT.gap), KIT.gap * 5) : 0;
-  const need = rowLength + spread * (names.length - 1);
+  const rowLength = shownRows * KIT.along;
+  const most = KIT.gap * 5 * Math.max(1, names.length / shownCount);
+  const spread = shownCount > 1 ? Math.min(Math.max((room - rowLength) / (shownCount - 1), KIT.gap), most) : 0;
+  const need = rowLength + spread * (shownCount - 1);
   const squeeze = Math.min(1, room / need);
   const pitch = KIT.along * squeeze;
   const gap = spread * squeeze;
@@ -2073,6 +2081,7 @@ function buildHardware() {
 
   names.forEach((name, g) => {
     const members = groups.get(name).slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const away = laid.length > 0 && !laid.includes(name);
     const length = rows[g] * pitch;
     const middle = cursor - length / 2;
     const plate = new THREE.BoxGeometry(columns * KIT.across + 0.8, 0.16, length + 1.2);
@@ -2102,9 +2111,12 @@ function buildHardware() {
       part(lamp, { compartment: name, network: networkId });
       // Its riser to the trunk.
       cable([place.clone().setY(place.y + KIT.switch.h), place.clone().setY(lane.y)], networkId, null, name);
-      const r = reach[networkId] || (reach[networkId] = { min: Infinity, max: -Infinity });
-      r.min = Math.min(r.min, middle);
-      r.max = Math.max(r.max, middle);
+      // A hidden compartment does not stretch the trunks.
+      if (!away) {
+        const r = reach[networkId] || (reach[networkId] = { min: Infinity, max: -Infinity });
+        r.min = Math.min(r.min, middle);
+        r.max = Math.max(r.max, middle);
+      }
     });
     // The rows across the beam, forward to aft; the racks facing the
     // centreline, the consoles in among them as the order falls.
@@ -2165,7 +2177,9 @@ function buildHardware() {
         cable([lift, up, turn, end], link.network, node.id, name);
       });
     });
-    cursor -= length + gap;
+    if (!away) {
+      cursor -= length + gap;
+    }
   });
 
   // The deck under the compartments, end to end, so the sea seen through
@@ -2291,13 +2305,21 @@ function labelStep() {
 let hidden = { networks: new Set(), groups: new Set() };
 
 function setFilter(spec) {
+  const before = hidden.groups;
   hidden = {
     networks: new Set((spec && spec.networks) || []),
     groups: new Set((spec && spec.groups) || [])
   };
-  applyFilter();
+  // The compartments on show decide the layout, so a change to them lays the
+  // hardware out afresh (which applies the filter too).
+  const regroup = before.size !== hidden.groups.size || Array.from(before).some((name) => !hidden.groups.has(name));
   if (hovered) {
     setHover(null);
+  }
+  if (regroup && hw) {
+    buildHardware();
+  } else {
+    applyFilter();
   }
 }
 

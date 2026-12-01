@@ -508,7 +508,9 @@ function tuneWater(sea) {
     hidden.forEach((object) => {
       object.visible = false;
     });
+    const restore = dimForMirror();
     mirror.apply(this, args);
+    restore();
     hidden.forEach((object) => {
       object.visible = true;
     });
@@ -529,6 +531,40 @@ function tuneWater(sea) {
 
 // What the sea does not reflect (see tuneWater).
 const unmirrored = [];
+
+// How strongly the x-ray hull shows in the sea's mirror, against 1 on the
+// ship itself: a hint of the ship under it, not a second ship.
+const MIRROR_XRAY = 0.35;
+
+// Dims the x-ray ship for the mirror's drawing, by day and by night: the hull
+// and its edge lines at MIRROR_XRAY, the hardware left out (solid, it would
+// reflect at full strength). Returns what puts them back. The hull as built
+// (the x-ray off) reflects as it is.
+function dimForMirror() {
+  const kit = hw && hw.group.visible ? hw.group : null;
+  const lines = xrayEdges && xray ? xrayEdges.material : null;
+  const opacity = lines ? lines.opacity : 0;
+  if (kit) {
+    kit.visible = false;
+  }
+  if (lines) {
+    lines.opacity = opacity * MIRROR_XRAY;
+  }
+  if (xrayMaterial) {
+    xrayMaterial.uniforms.fade.value = MIRROR_XRAY;
+  }
+  return () => {
+    if (kit) {
+      kit.visible = true;
+    }
+    if (lines) {
+      lines.opacity = opacity;
+    }
+    if (xrayMaterial) {
+      xrayMaterial.uniforms.fade.value = 1;
+    }
+  };
+}
 
 // A soft round glow, white on transparent, for the moon and the lamps.
 function glowTexture() {
@@ -2485,6 +2521,8 @@ function makeXrayMaterial() {
       rim: { value: new THREE.Color(0x2a9cff) },
       body: { value: new THREE.Color(0x010810) },
       glass: { value: 0 },
+      // 1 on the ship, MIRROR_XRAY while the sea's mirror is drawn.
+      fade: { value: 1 },
       tint: { value: new THREE.Color(XRAY_DAY.tint) },
       edge: { value: new THREE.Color(XRAY_DAY.rim) }
     },
@@ -2501,6 +2539,7 @@ function makeXrayMaterial() {
       uniform vec3 rim;
       uniform vec3 body;
       uniform float glass;
+      uniform float fade;
       uniform vec3 tint;
       uniform vec3 edge;
       varying vec3 vNormal;
@@ -2512,9 +2551,10 @@ function makeXrayMaterial() {
           // By day: tinted glass, laid over what is behind rather than added
           // to it, so overlapping layers deepen towards the tint instead of
           // piling up to white against a bright sky.
-          gl_FragColor = vec4(mix(tint, edge, grazing), mix(${XRAY_DAY.face.toFixed(3)}, ${XRAY_DAY.side.toFixed(3)}, grazing));
+          gl_FragColor = vec4(mix(tint, edge, grazing), fade * mix(${XRAY_DAY.face.toFixed(3)}, ${XRAY_DAY.side.toFixed(3)}, grazing));
         } else {
-          gl_FragColor = vec4(body + rim * grazing * 0.16, 1.0);
+          // By night the hull's light is added, so fading it is dimming it.
+          gl_FragColor = vec4((body + rim * grazing * 0.16) * fade, 1.0);
         }
         #include <colorspace_fragment>
       }`

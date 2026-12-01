@@ -2649,7 +2649,7 @@
     }));
     // The hardware view frames the kit, so it waits for the x-ray.
     var spec = hardwareSpec();
-    var framing = el.shipViews.querySelector('[data-view="hardware"]');
+    var framing = el.shipFit.querySelector('[data-view="hardware"]');
     framing.disabled = state.hull !== "xray" || !spec || !spec.nodes.length;
     framing.title = framing.disabled ? "Switch the hull to X-ray to frame the hardware" : "Frame the hardware inside the hull";
     var held = WEATHERS[state.weather];

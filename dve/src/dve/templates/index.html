@@ -690,14 +690,19 @@
                 <p class="hint dock3d__hint" id="graph-hwhint" hidden>Point at equipment for its details; click to mark it; double-click to fly to it.</p>
                 <div class="dock3d__tools">
                   <span class="modeswitch" role="group" aria-label="Camera view" id="ship-views">
-                    <button type="button" class="modeswitch__option" data-view="hero" title="Back to the opening view">Hero</button>
+                    <button type="button" class="modeswitch__option" data-view="hero" title="Look at the ship from off the bow, three-quarters on (the opening view)">Quarter</button>
                     <button type="button" class="modeswitch__option" data-view="top" title="Look down on the ship, bow to the right">Top</button>
                     <button type="button" class="modeswitch__option" data-view="side" title="See the ship from starboard, bow to the right">Side</button>
                     <button type="button" class="modeswitch__option" data-view="bow" title="Look along the ship from ahead">Bow</button>
                     <button type="button" class="modeswitch__option" data-view="stern" title="Look along the ship from astern">Stern</button>
-                    <button type="button" class="modeswitch__option" data-view="hardware" title="Frame the hardware inside the hull">Hardware</button>
                   </span>
                   <span id="ship-hull"></span>
+                  <!-- Framing the kit is not a direction to look from, so it
+                       stands apart from the camera views, beside the hull's
+                       switch it waits on (it needs the x-ray). -->
+                  <span class="modeswitch" id="ship-fit">
+                    <button type="button" class="modeswitch__option" data-view="hardware" title="Frame the hardware inside the hull"><i class="lucide lucide-box-select"></i> Fit hardware</button>
+                  </span>
                   <div class="scene3d">
                     <span class="modeswitch">
                       <button

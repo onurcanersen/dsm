@@ -286,7 +286,22 @@
         return { id: source.id + "->" + target.id, source: source.id, target: target.id };
       }
     });
-    return { data: data, copies: copies, entities: entities, parents: parents, labels: labels, index: entries };
+    // What the model holds, for the panel's chips: each hierarchy level's
+    // boxes, every entity of a kind (used by a CSU or not), and every link of
+    // a relation (a card lists all of one CSU's).
+    var totals = { csus: (g.applications || []).length };
+    entries.forEach(function (entry) {
+      if (entry.tag !== "Relation" && !entry.ref) {
+        totals[entry.type] = (totals[entry.type] || 0) + 1;
+      }
+    });
+    Object.keys(entities).forEach(function (kind) {
+      totals[kind] = Object.keys(entities[kind]).length;
+    });
+    GROUPS.forEach(function (group) {
+      totals[group.key] = (relationships[group.key] || []).length;
+    });
+    return { data: data, copies: copies, entities: entities, parents: parents, labels: labels, index: entries, totals: totals };
   }
 
   /* ------------------------------------------------------------ hardware */
@@ -2314,28 +2329,25 @@
     }
   }
 
-  // The software view's type chips each tally the search entries of their
-  // type in the model, and each row's title the sum of its chips; made
-  // afresh for every model, blank while no tree is built.
+  // The software view's type chips each tally how many of their type the
+  // model holds (see buildTree's totals), and each row's title the sum of its
+  // chips; made afresh for every model, blank while no tree is built.
   function tallyTypeChips() {
     if (!el.panel) {
       return;
     }
-    var counts = {};
-    (mode === "sw" && tree ? tree.index : []).forEach(function (entry) {
-      counts[entry.type] = (counts[entry.type] || 0) + 1;
-    });
+    var counts = mode === "sw" && tree ? tree.totals : {};
     Array.prototype.forEach.call(el.panel.querySelectorAll('.gfilter[data-mode="sw"] .gfilter__row'), function (row) {
       var sum = 0;
       Array.prototype.forEach.call(row.querySelectorAll(".gsearch__chip[data-type]"), function (chip) {
         var count = counts[chip.getAttribute("data-type")] || 0;
         sum += count;
-        setTally(chip, count);
+        setTally(chip, count, "in the model", true);
       });
-      setTally(row.querySelector(".gfilter__title"), sum);
+      setTally(row.querySelector(".gfilter__title"), sum, "in the model", true);
     });
     if (mode === "sw") {
-      setTotal(tree ? plural(tree.index.length, "item") : "");
+      setTotal(tree ? plural(tree.totals.csus, "CSU") : "");
     }
   }
 
@@ -2348,7 +2360,9 @@
     }
   }
 
-  function setTally(host, count, word) {
+  // A tally on a chip or a row title: its title is `count word`, pluralised,
+  // or with `phrase` the count and the words as given.
+  function setTally(host, count, word, phrase) {
     var tally = host.querySelector(".gfilter__tally");
     if (!tally) {
       tally = document.createElement("i");
@@ -2356,7 +2370,7 @@
       host.appendChild(tally);
     }
     tally.textContent = String(count);
-    tally.title = plural(count, word || "result");
+    tally.title = phrase ? count + " " + word : plural(count, word || "result");
   }
 
   function clearQuery() {

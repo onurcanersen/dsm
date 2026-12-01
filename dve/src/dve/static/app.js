@@ -2303,6 +2303,16 @@
     renderShipFolds();
   }
 
+  // The 3D camera's orbit, on or off; not saved, so a reload starts it off.
+  function setOrbit(on) {
+    var toggle = el.shipOrbit.querySelector("[data-orbit]");
+    toggle.setAttribute("aria-pressed", on ? "true" : "false");
+    toggle.title = on ? "Stop circling the ship" : "Circle the ship slowly";
+    whenShip().then(function (ship) {
+      ship.setOrbit(on);
+    });
+  }
+
   // The 2D search panel's folds as state has them, as the explorer's.
   function renderSearchFolds() {
     var fold = el.graphSearch.querySelector(".gsearch__fold");
@@ -3153,8 +3163,14 @@
         openScene(!sceneOpen);
         return;
       }
+      if (option.hasAttribute("data-orbit")) {
+        setOrbit(option.getAttribute("aria-pressed") !== "true");
+        return;
+      }
       var preset = option.getAttribute("data-view");
       if (preset) {
+        // A view asked for is held, not turned away from.
+        setOrbit(false);
         whenShip().then(function (ship) {
           ship.view(preset);
         });

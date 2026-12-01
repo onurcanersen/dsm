@@ -696,6 +696,13 @@
                     <button type="button" class="modeswitch__option" data-view="bow" title="Look along the ship from ahead">Bow</button>
                     <button type="button" class="modeswitch__option" data-view="stern" title="Look along the ship from astern">Stern</button>
                   </span>
+                  <!-- The orbit turns the camera on its own, so it is a toggle
+                       of its own rather than one more place to look from. -->
+                  <span class="modeswitch" id="ship-orbit">
+                    <button type="button" class="modeswitch__option modeswitch__toggle" data-orbit aria-pressed="false" title="Circle the ship slowly">
+                      <i class="lucide lucide-rotate-ccw-clock"></i> Orbit
+                    </button>
+                  </span>
                   <span id="ship-hull"></span>
                   <!-- Framing the kit is not a direction to look from, so it
                        stands apart from the camera views, beside the hull's

@@ -53,6 +53,9 @@ const RENDER_SCALE = 0.7;
 // two of a 60 Hz display's callbacks clear it outright instead of landing on its
 // boundary. 0 draws every frame the browser offers.
 const FRAME_MS = 30;
+// The orbit's pace, in OrbitControls' autoRotateSpeed: 2 is a turn every 30
+// seconds, so 0.75 is one every 80.
+const ORBIT_SPEED = 0.75;
 
 // The hero view: this far round from dead ahead and this high, the ship
 // filling this share of the stage.
@@ -151,6 +154,10 @@ let drawnAt = 0;
 let hero = null;
 // The glide under way: { start, from, to } in orbit terms, or null.
 let flight = null;
+// The orbit (setOrbit): the camera turning slowly round what it looks at, on
+// its own, and when the loop last ran, for the turn's time step.
+let orbiting = false;
+let tickedAt = null;
 // Whether the entrance has played; later shows keep the view as left.
 let entered = false;
 
@@ -222,6 +229,8 @@ function mount(node) {
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
+  controls.autoRotateSpeed = ORBIT_SPEED;
+  controls.autoRotate = orbiting;
   controls.screenSpacePanning = true;
   // The camera stays above the sea.
   controls.maxPolarAngle = deg(88);
@@ -2536,6 +2545,16 @@ function xrayLook() {
   }
 }
 
+// Turns the camera slowly round what it looks at (on), or holds it (off). A
+// drag or a flight pauses the turn; it takes up again from where they leave
+// the camera.
+function setOrbit(on) {
+  orbiting = !!on;
+  if (controls) {
+    controls.autoRotate = orbiting;
+  }
+}
+
 // Asks for the x-ray (on) or the ship as it is (off).
 function setXray(on) {
   xray = !!on;
@@ -2767,8 +2786,12 @@ function tick(now) {
   // per call rather than per second, so gating it with the drawing would
   // stretch a released drag to twice its length. While a flight is under way
   // the camera is the flight's, not the controls'.
+  // The orbit's turn goes on real seconds (a long gap counts as a short one),
+  // so it keeps its pace whatever the display's rate.
+  const step = tickedAt === null ? 0 : Math.min((now - tickedAt) / 1000, 0.1);
+  tickedAt = now;
   if (!flight) {
-    controls.update();
+    controls.update(step);
   }
   if (now - drawnAt < FRAME_MS) {
     return;
@@ -2845,6 +2868,7 @@ function show(url) {
 // Stops drawing while the picture is off screen; a glide under way lands.
 function hide() {
   running = false;
+  tickedAt = null;
   cancelAnimationFrame(frame);
   if (flight) {
     flight.start = -Infinity;
@@ -2863,6 +2887,6 @@ function resize() {
   }
 }
 
-window.DsmShip = { mount, preload, show, hide, resize, fit, setWeather, setHardware, setXray, setFilter, setInsets, select, highlightNetwork, focus, focusGroup, view };
+window.DsmShip = { mount, preload, show, hide, resize, fit, setWeather, setHardware, setXray, setOrbit, setFilter, setInsets, select, highlightNetwork, focus, focusGroup, view };
 window.dispatchEvent(new Event("dsm-ship-ready"));
 

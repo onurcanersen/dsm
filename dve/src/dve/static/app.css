@@ -2588,6 +2588,12 @@ body.body--graph::before {
   cursor: default;
 }
 
+/* A switch of one segment that turns on and off (the 3D orbit): pressed, it
+   stays clickable, to turn it off again. */
+.modeswitch__toggle[aria-pressed="true"] {
+  cursor: pointer;
+}
+
 /* A segment the weather rules out (the sea under fog or a storm): dimmed,
    and no hover. */
 .modeswitch__option:disabled {

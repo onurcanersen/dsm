@@ -885,6 +885,7 @@ function applyWeather() {
   scene.environment = (typeof sky.env === "number" ? flatEnvs[look.skyName] : sky.env === "day" ? dayEnv : patchedEnv(sky.env)).texture;
   scene.environmentIntensity = sky.envIntensity;
   renderer.toneMappingExposure = sky.exposure;
+  xrayLook();
 
   // The lights.
   front.intensity = sky.front;
@@ -1800,6 +1801,9 @@ let hw = null;
 // and its edge lines.
 let xray = true;
 let xrayMaterial = null;
+// The x-ray by day (see xrayLook): the glass's tint where it faces the camera
+// and its rim where it turns away, how opaque each is, and the edge lines.
+const XRAY_DAY = { tint: 0x0a2a48, rim: 0x2fb4ff, face: 0.05, side: 0.4, line: 0x1a8fd6, lineOpacity: 0.35 };
 const hullMaterials = new Map();
 let xrayEdges = null;
 // The picked node and network, the one under the pointer, the pointer's
@@ -2450,7 +2454,13 @@ function makeXrayMaterial() {
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     toneMapped: false,
-    uniforms: { rim: { value: new THREE.Color(0x2a9cff) }, body: { value: new THREE.Color(0x010810) } },
+    uniforms: {
+      rim: { value: new THREE.Color(0x2a9cff) },
+      body: { value: new THREE.Color(0x010810) },
+      glass: { value: 0 },
+      tint: { value: new THREE.Color(XRAY_DAY.tint) },
+      edge: { value: new THREE.Color(XRAY_DAY.rim) }
+    },
     vertexShader: `
       varying vec3 vNormal;
       varying vec3 vView;
@@ -2463,12 +2473,22 @@ function makeXrayMaterial() {
     fragmentShader: `
       uniform vec3 rim;
       uniform vec3 body;
+      uniform float glass;
+      uniform vec3 tint;
+      uniform vec3 edge;
       varying vec3 vNormal;
       varying vec3 vView;
       void main() {
         float facing = abs(dot(normalize(vNormal), normalize(vView)));
-        float edge = pow(1.0 - facing, 2.2);
-        gl_FragColor = vec4(body + rim * edge * 0.16, 1.0);
+        float grazing = pow(1.0 - facing, 2.2);
+        if (glass > 0.5) {
+          // By day: tinted glass, laid over what is behind rather than added
+          // to it, so overlapping layers deepen towards the tint instead of
+          // piling up to white against a bright sky.
+          gl_FragColor = vec4(mix(tint, edge, grazing), mix(${XRAY_DAY.face.toFixed(3)}, ${XRAY_DAY.side.toFixed(3)}, grazing));
+        } else {
+          gl_FragColor = vec4(body + rim * grazing * 0.16, 1.0);
+        }
         #include <colorspace_fragment>
       }`
   });
@@ -2499,8 +2519,27 @@ function makeXrayEdges() {
     lines.push(edge);
   });
   return {
+    material,
     visible: (on) => lines.forEach((edge) => (edge.visible = on))
   };
+}
+
+// The x-ray's blend for the time of day: added light by night, where it
+// glows on the dark; tinted glass by day, where added light only whitens.
+function xrayLook() {
+  const glass = weather.time !== "night";
+  if (xrayMaterial) {
+    xrayMaterial.uniforms.glass.value = glass ? 1 : 0;
+    xrayMaterial.blending = glass ? THREE.NormalBlending : THREE.AdditiveBlending;
+    xrayMaterial.needsUpdate = true;
+  }
+  if (xrayEdges) {
+    const lines = xrayEdges.material;
+    lines.color.set(glass ? XRAY_DAY.line : 0x3fc8ff);
+    lines.opacity = glass ? XRAY_DAY.lineOpacity : 0.1;
+    lines.blending = glass ? THREE.NormalBlending : THREE.AdditiveBlending;
+    lines.needsUpdate = true;
+  }
 }
 
 // Asks for the x-ray (on) or the ship as it is (off).
@@ -2534,6 +2573,7 @@ function applyXray() {
   if (xrayEdges) {
     xrayEdges.visible(on);
   }
+  xrayLook();
   if (hw) {
     hw.group.visible = on;
   }

@@ -24,8 +24,13 @@ python3 -m venv venv && source venv/bin/activate
 pip install -e ./mdg -e ./dve
 ```
 
-Without PyPI access, install from the vendored wheels instead:
-`mdg/wheelhouse/README.md`, `dve/wheelhouse/README.md`.
+Without PyPI access: on a machine with PyPI access, run `dev/package.sh` —
+it downloads the wheels (CPython 3.9, manylinux x86_64) and writes
+`../dsm-<timestamp>.tar.gz`. Unpack on the target, repeat step 2 with:
+
+```bash
+pip install --no-index --find-links mdg/wheelhouse --find-links dve/wheelhouse -e ./mdg -e ./dve
+```
 
 **3. API** (Ctrl+C stops it and its runs):
 

@@ -220,6 +220,8 @@ __marimo__/
 # DSM
 # The MDG run workspace: cloned repositories and produced Model Setup Data files.
 workspace/
+# Vendored wheels; regenerate with dev/package.sh
+wheelhouse/
 
 # macOS
 .DS_Store
